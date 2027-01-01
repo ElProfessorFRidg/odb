@@ -118,7 +118,7 @@ struct DirectVue: View {
                                  couleur: Color((puissance ?? 0) < 0 ? Affichage12V.bonne.encre : Palette.marqueVive), epaisseur: F.l)
                         VStack(spacing: 0) {
                             Text(puissance.map { Textes.nombre(abs($0), max: 0) } ?? "–")
-                                .font(.system(size: F.xxl, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+                                .font(.system(size: F.xxl, weight: .bold, design: .rounded)).monospacedDigit()
                                 .lineLimit(1).minimumScaleFactor(0.5)
                             Text("kW").font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux))
                             if liaison.etat == .connecte, let puissance {
@@ -152,6 +152,8 @@ struct DirectVue: View {
                     Grille { ForEach(Lecteur.direct, id: \.self) { g in Tuile(g, liaison.direct[g].map { Textes.valeur($0, g) }) } }
                 }
                 .foregroundStyle(Color(Palette.texte))
+                // Les valeurs changent sans cesse : un effet de transition les rendrait illisibles.
+                .contentTransition(.identity)
                 .padding(F.s)
             }
             .ecran("En direct")

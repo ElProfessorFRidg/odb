@@ -3,7 +3,8 @@ import XCTest
 /// Le parcours entier sur un iPhone simulé, avec le faux boîtier et une vraie base sur disque.
 /// `outils/captures.sh tests` lance `test1`, installe une version plus récente par-dessus, puis lance `test2`.
 final class ParcoursTests: XCTestCase {
-    private let attente = 13.0
+    // Les machines de GitHub sont parfois très lentes : ce délai n'est atteint que si quelque chose manque vraiment.
+    private let attente = 55.0
 
     override func setUp() { continueAfterFailure = false }
 
@@ -40,9 +41,11 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(boitier.waitForExistence(timeout: attente))
         boitier.tap()
 
-        // Le relevé part seul. iOS demande alors l'accord pour les notifications.
+        // Le relevé part seul. iOS demande alors l'accord pour les notifications : sa fenêtre couvre tout jusqu'à la réponse.
         let accord = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Autoriser"]
-        if accord.waitForExistence(timeout: attente) { accord.tap() }
+        XCTAssertTrue(accord.waitForExistence(timeout: attente), "L'accord pour les notifications n'est pas demandé")
+        accord.tap()
+        XCTAssertTrue(accord.waitForNonExistence(timeout: attente))
         XCTAssertTrue(accueil12V(app, "12,1 volts").waitForExistence(timeout: attente))
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Grosse batterie, charge 72'")).firstMatch.exists)
         photo("parcours-2-releve")
@@ -88,7 +91,7 @@ final class ParcoursTests: XCTestCase {
         for _ in 0..<3 where !exporter.isHittable { app.swipeUp() }
         exporter.tap()
         let enregistrer = app.buttons.matching(NSPredicate(format: "label IN {'Enregistrer', 'Déplacer', 'Exporter', 'Save'}")).firstMatch
-        XCTAssertTrue(enregistrer.waitForExistence(timeout: 34))
+        XCTAssertTrue(enregistrer.waitForExistence(timeout: attente))
         photo("parcours-7-export")
         enregistrer.tap()
         XCTAssertTrue(enregistrer.waitForNonExistence(timeout: attente))

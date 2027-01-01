@@ -291,7 +291,7 @@ struct Tuile<Dessin: View>: View {
         VStack(alignment: .leading, spacing: F.xs) {
             dessin.frame(height: F.l)
             VStack(alignment: .leading, spacing: 0) {
-                Text(valeur).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Color(Palette.texte)).contentTransition(.numericText())
+                Text(valeur).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Color(Palette.texte))
                 Text(nom).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
             .lineLimit(1)
