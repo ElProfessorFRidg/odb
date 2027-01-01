@@ -272,7 +272,7 @@ struct Cellules: View {
             }
             Capsule().fill(Color(niveau >= 100 ? Palette.marqueVive : Palette.relief)).frame(width: F.xxs, height: F.m)
         }
-        .frame(height: F.xl)
+        .frame(height: 45)
         .accessibilityHidden(true)
     }
 }

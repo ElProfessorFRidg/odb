@@ -116,12 +116,16 @@ struct RacineVue: View {
 
     var body: some View {
         TabView(selection: $onglet) {
-            NavigationStack(path: $chemin) { AccueilVue().navigationDestination(for: Destination.self, destination: page) }
-                .tabItem { Label("Accueil", systemImage: "gauge.open.with.lines.needle.33percent") }.tag(0)
-            NavigationStack { HistoriqueVue() }
-                .tabItem { Label("Historique", systemImage: "chart.xyaxis.line") }.tag(1)
-            NavigationStack(path: $cheminReglages) { ReglagesVue().navigationDestination(for: Destination.self, destination: page) }
-                .tabItem { Label("Réglages", systemImage: "gearshape.fill") }.tag(2)
+            Group {
+                NavigationStack(path: $chemin) { AccueilVue().navigationDestination(for: Destination.self, destination: page) }
+                    .tabItem { Label("Accueil", systemImage: "gauge.open.with.lines.needle.33percent") }.tag(0)
+                NavigationStack { HistoriqueVue() }
+                    .tabItem { Label("Historique", systemImage: "chart.xyaxis.line") }.tag(1)
+                NavigationStack(path: $cheminReglages) { ReglagesVue().navigationDestination(for: Destination.self, destination: page) }
+                    .tabItem { Label("Réglages", systemImage: "gearshape.fill") }.tag(2)
+            }
+            .toolbarBackground(Color(Palette.fond), for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
         }
         .task {
             switch appli.options.ecran {

@@ -143,13 +143,14 @@ private struct Carte12V: View {
                         VStack {
                             HStack(alignment: .top) { Text("12 V").font(.headline); Spacer(); tendance }
                             Spacer()
-                            HStack(alignment: .bottom) { age; Spacer(); charge }
+                            // Dans l'ouverture de l'arc.
+                            HStack(spacing: F.s) { age; charge }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: 165)
                         }
                     }
                     .frame(height: 199)
                 }
                 MiniCourbe(points: magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) }))
-                    .frame(height: F.xl)
+                    .frame(height: 45)
             }
             .foregroundStyle(Color(Palette.texte))
             .carte()
@@ -168,7 +169,7 @@ private struct Carte12V: View {
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(mesure.map { Textes.nombre($0.valeur, min: 1, max: 2) } ?? "–")
-                        .font(.system(size: 72, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+                        .font(.system(size: 60, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
                     Text("V").font(.title2.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 .lineLimit(1)
@@ -177,7 +178,7 @@ private struct Carte12V: View {
                 Label(affichage.mot, systemImage: affichage.icone)
                     .font(.headline).foregroundStyle(Color(affichage.encre)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
-            .padding(.top, F.s)
+            .padding(.bottom, F.xxs)
         }
         .frame(height: 199)
     }
@@ -288,10 +289,11 @@ private struct CartePack: View {
                             Text(c.map { Textes.nombre($0.valeur, max: 0) } ?? "–").font(.system(size: 42, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
                             Text("%").font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux))
                         }
-                        if !taille.isAccessibilitySize { Spacer() }
                         if let c {
-                            Text(Textes.age(c.date).replacingOccurrences(of: "il y a ", with: "")).font(.subheadline.weight(.medium)).foregroundStyle(Color(Palette.texteDoux))
+                            Label(Textes.age(c.date).replacingOccurrences(of: "il y a ", with: ""), systemImage: "clock")
+                                .font(.subheadline.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).padding(.leading, F.xxs)
                         }
+                        if !taille.isAccessibilitySize { Spacer() }
                         if let e = magasin.derniere(.energie) {
                             Label(Textes.valeur(e.valeur, .energie), systemImage: "bolt.fill").font(.headline).monospacedDigit().foregroundStyle(Color(Palette.texte))
                         }

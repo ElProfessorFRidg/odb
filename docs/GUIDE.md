@@ -1,0 +1,45 @@
+# Guide : installer l'app et faire le premier relevé
+
+Il te faut ton iPhone, le Vgate iCar Pro et la voiture. Compte 10 minutes.
+
+## 1. Installer
+
+**Avec KSign.** Télécharge `Volta208.ipa` depuis la [dernière release](https://github.com/ElProfessorFRidg/odb/releases), ouvre-la dans KSign, signe-la avec ton certificat, installe-la. Garde l'identifiant `com.elprofessorfridg.volta208` : s'il change, l'app s'installe en double et l'historique semble perdu.
+
+**Avec AltStore.** Dans Sources, ajoute cette adresse, puis installe Volta 208 :
+
+```
+https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/source-beta.json
+```
+
+Pour une mise à jour, installe la nouvelle version par-dessus l'ancienne. Ne supprime jamais l'app avant : l'historique partirait avec.
+
+## 2. Brancher le boîtier
+
+1. Gare la voiture et coupe le contact.
+2. Branche le Vgate sur la prise diagnostic, sous le tableau de bord côté conducteur.
+3. Ne l'associe pas dans les réglages Bluetooth de l'iPhone : c'est l'app qui s'en charge.
+4. Ferme Car Scanner ou toute autre app qui utilise le boîtier. Il ne parle qu'à une app à la fois.
+
+## 3. Premier relevé
+
+1. Ouvre Volta 208 et touche **Connecter mon boîtier**.
+2. Accepte le Bluetooth, puis choisis `IOS-Vlink`. Ce choix se fait une seule fois.
+3. Mets le contact (READY) pour lire aussi la grosse batterie. Le relevé part seul et dure quelques secondes.
+4. Accepte les notifications : c'est par là qu'arrivent les alertes.
+5. Si l'app demande « À l'arrêt depuis plus de 2 h ? », réponds franchement. Seule une tension au repos dit quelque chose de la batterie.
+
+Le meilleur moment pour juger la 12 V est le matin, avant d'ouvrir la voiture. Il faut 14 jours de relevés pour que la tendance apparaisse.
+
+## Si ça coince
+
+| L'app affiche | À faire |
+| --- | --- |
+| Rebranche le boîtier | Il dort. Débranche-le, rebranche-le, touche Réessayer. |
+| Mets le contact | La voiture ne répond pas quand elle dort. Mets READY, puis Réessayer. |
+| Bluetooth refusé | Touche Autoriser, active Bluetooth pour Volta 208. |
+| Aucun relevé automatique | Ouvre l'app une fois. Si tu la fermes en la balayant vers le haut, iOS ne la réveille plus. |
+
+**Si un écran de la voiture se comporte bizarrement, débrancher le boîtier.** L'app ne fait que lire et ne touche à aucun réglage de la voiture. Ne la consulte pas en conduisant.
+
+Un problème de connexion ? Réglages, Diagnostic, puis le bouton de partage. Ce journal ne contient ni numéro de série ni position.

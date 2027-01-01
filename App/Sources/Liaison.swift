@@ -48,7 +48,7 @@ final class Liaison {
         }
         v.surConnexion = { [weak self] in self?.lancer(manuel: self?.essai != nil) }
         v.surDeconnexion = { [weak self] voulue in
-            guard let self, self.session == nil, self.etat != .endormi, self.etat != .voitureMuette else { return }
+            guard let self, self.session == nil, self.essai == nil, self.etat != .endormi, self.etat != .voitureMuette else { return }
             self.etat = voulue ? .attente : .horsDePortee
         }
         // Sans boîtier choisi, l'autorisation Bluetooth n'est pas encore demandée.
@@ -168,7 +168,7 @@ final class Liaison {
         session = Task {
             // Quelques secondes de plus pour finir un relevé quand l'app passe en arrière-plan.
             var fond = UIBackgroundTaskIdentifier.invalid
-            func finir() {
+            @MainActor func finir() {
                 if fond != .invalid { UIApplication.shared.endBackgroundTask(fond) }
                 fond = .invalid
             }

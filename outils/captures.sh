@@ -8,18 +8,22 @@ APP=$P/Debug-iphonesimulator/Volta208.app
 mkdir -p "$S"
 etape() { echo "[$SECONDS s] $*"; }
 
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+T=$(xcrun simctl create "Volta iPhone 15" com.apple.CoreSimulator.SimDeviceType.iPhone-15)
+# En français dès le premier démarrage, qui dure plusieurs minutes : il se fait pendant la compilation.
+PREFS=~/Library/Developer/CoreSimulator/Devices/$T/data/Library/Preferences
+mkdir -p "$PREFS"
+plutil -create xml1 "$PREFS/.GlobalPreferences.plist"
+plutil -insert AppleLanguages -json '["fr-FR"]' "$PREFS/.GlobalPreferences.plist"
+plutil -insert AppleLocale -string fr_FR "$PREFS/.GlobalPreferences.plist"
+xcrun simctl bootstatus "$T" -b > /dev/null &
+DEMARRAGE=$!
+
 xcodebuild build-for-testing -project Volta208.xcodeproj -scheme Volta208 -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
   COMPILER_INDEX_STORE_ENABLE=NO > build/xcodebuild.log 2>&1 || { grep -E "error:" build/xcodebuild.log | sort -u | head -60; exit 1; }
 etape "compilé"
-defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-T=$(xcrun simctl create "Volta iPhone 15" com.apple.CoreSimulator.SimDeviceType.iPhone-15)
-xcrun simctl bootstatus "$T" -b > /dev/null
-xcrun simctl spawn "$T" defaults write -g AppleLanguages -array fr-FR
-xcrun simctl spawn "$T" defaults write -g AppleLocale -string fr_FR
-# La langue des alertes d'iOS ne change qu'au démarrage.
-xcrun simctl shutdown "$T"
-xcrun simctl bootstatus "$T" -b > /dev/null
+wait $DEMARRAGE
 xcrun simctl status_bar "$T" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 etape "iPhone démarré"
 
@@ -28,7 +32,7 @@ capture() { # nom, puis arguments de l'app
   xcrun simctl launch --terminate-running-process "$T" $ID -AppleLanguages "(fr-FR)" -AppleLocale fr_FR "$@" > /dev/null
   sleep "${ATTENTE:-2.5}"
   xcrun simctl io "$T" screenshot "$S/$nom.png" > /dev/null 2>&1
-  xcrun simctl spawn "$T" launchctl list | grep -q "$ID" || { echo "L'app s'est fermée sur $nom"; exit 1; }
+  [[ "$(xcrun simctl spawn "$T" launchctl list)" == *"$ID"* ]] || { echo "L'app s'est fermée sur $nom"; exit 1; }
 }
 
 captures() {

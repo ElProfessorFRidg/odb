@@ -39,6 +39,7 @@ targets:
         UILaunchScreen:
           UIColorName: Fond
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiresFullScreen: true
         # Barres opaques classiques plutôt que l'effet verre d'iOS 26.
         UIDesignRequiresCompatibility: true
         ITSAppUsesNonExemptEncryption: false

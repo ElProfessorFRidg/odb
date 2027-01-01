@@ -96,8 +96,11 @@ struct CourbeVue: View {
             }
             ForEach(Array(segments.enumerated()), id: \.offset) { i, s in
                 ForEach(s, id: \.date) { p in
-                    AreaMark(x: .value("Date", p.date), yStart: .value("Bas", d.lowerBound), yEnd: .value("Valeur", p.valeur), series: .value("Partie", i))
-                        .foregroundStyle(LinearGradient(colors: [Color(Palette.marqueVive).opacity(0.34), Color(Palette.marqueVive).opacity(0)], startPoint: .top, endPoint: .bottom))
+                    // Sur les bandes de couleur, un dégradé brouillerait les zones.
+                    if zones.isEmpty {
+                        AreaMark(x: .value("Date", p.date), yStart: .value("Bas", d.lowerBound), yEnd: .value("Valeur", p.valeur), series: .value("Partie", i))
+                            .foregroundStyle(LinearGradient(colors: [Color(Palette.marqueVive).opacity(0.34), Color(Palette.marqueVive).opacity(0)], startPoint: .top, endPoint: .bottom))
+                    }
                     LineMark(x: .value("Date", p.date), y: .value("Valeur", p.valeur), series: .value("Partie", i))
                         .foregroundStyle(Color(Palette.marque))
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
