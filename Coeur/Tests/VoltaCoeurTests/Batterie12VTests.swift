@@ -190,3 +190,13 @@ struct GrosseBatterieTests {
         #expect(b.ecartCellules(roule) == nil)
     }
 }
+
+struct PerformanceTests {
+    @Test(.timeLimit(.minutes(1))) func troisAnsDeMesures() {
+        // 3 ans, une mesure au repos toutes les 6 heures.
+        let m = (0..<4380).map { v12(12.6 - Double($0 % 7) * 0.01, Double($0) * 6 * H) }
+        let t = ContinuousClock().measure { _ = Batterie12V(calendrier: utc).bilan(m, maintenant: m.last!.date) }
+        print("bilan de 4 380 mesures :", t)
+        #expect(t < .seconds(5))
+    }
+}

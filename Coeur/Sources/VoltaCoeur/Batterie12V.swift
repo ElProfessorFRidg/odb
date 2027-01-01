@@ -18,7 +18,9 @@ public struct Bilan12V: Sendable {
     public var derniereAuRepos: Mesure?
     public var derniere: Mesure?
     public var etatDerniere: Etat12V?
-    public var tendance: Tendance
+    public var tendance = Tendance.pasAssez(jours: 0)
+
+    public init() {}
 
     /// La voiture recharge la 12 V en ce moment : l'app affiche « En charge », sans statut de santé.
     public var enCharge: Bool { etatDerniere == .enCharge }
@@ -120,15 +122,17 @@ public struct Batterie12V: Sendable {
     public func bilan(_ mesures: [Mesure], maintenant: Date = Date()) -> Bilan12V {
         let triees = utiles(mesures).filter { $0.date <= maintenant }
         let repos = triees.filter { etat($0, dans: triees) == .repos }
-        var b = Bilan12V(tendance: tendance(repos, a: maintenant))
+        var b = Bilan12V()
+        b.tendance = tendance(repos, a: maintenant)
         b.derniere = triees.last
         b.etatDerniere = triees.last.map { etat($0, dans: triees) }
         b.derniereAuRepos = repos.last
 
         // Le statut dépend du précédent (retour après 3 bonnes mesures) : on rejoue les mesures dans l'ordre.
         var statut: Statut12V?
+        let baisses = joursEnBaisse(repos)
         for i in repos.indices {
-            let brut = statutBrut(repos, jusqua: i)
+            let brut = statutBrut(repos, jusqua: i, baisses: baisses)
             guard let actuel = statut else { (statut, b.depuis) = (brut, repos[i].date); continue }
             if brut > actuel {
                 (statut, b.depuis, b.enAmelioration) = (brut, repos[i].date, false)
@@ -145,7 +149,7 @@ public struct Batterie12V: Sendable {
         return b
     }
 
-    private func statutBrut(_ repos: [Mesure], jusqua i: Int) -> Statut12V {
+    private func statutBrut(_ repos: [Mesure], jusqua i: Int, baisses: Set<Date>) -> Statut12V {
         let m = repos[i]
         if m.valeur < seuils.urgent { return .urgent }
 
@@ -159,14 +163,21 @@ public struct Batterie12V: Sendable {
         let debut = m.date.addingTimeInterval(-seuils.fenetreMediane)
         let recentes = repos[...i].reversed().prefix { $0.date >= debut }.map(\.valeur)
         if let med = Statistiques.mediane(recentes), med < seuils.bonne { return .surveiller }
-        return baisse(repos, jusqua: i) ? .surveiller : .bonne
+        return baisses.contains(calendrier.startOfDay(for: m.date)) ? .surveiller : .bonne
     }
 
-    private func baisse(_ repos: [Mesure], jusqua i: Int) -> Bool {
-        let debut = repos[i].date.addingTimeInterval(-seuils.fenetreTendance)
-        let fenetre = Array(repos[...i].reversed().prefix { $0.date >= debut }.reversed())
-        guard case .mesuree(let v) = tendance(fenetre, a: repos[i].date) else { return false }
-        return v <= -seuils.baisseMensuelle
+    /// Les jours où la pente des 30 jours précédents dépasse la baisse permise. Un calcul par jour, pas par mesure.
+    private func joursEnBaisse(_ repos: [Mesure]) -> Set<Date> {
+        let jours = parJour(repos).map { (x: $0.jour.timeIntervalSinceReferenceDate / 86400, y: $0.tension, jour: $0.jour) }
+        var r: Set<Date> = []
+        var debut = 0
+        for i in jours.indices {
+            while jours[i].x - jours[debut].x > seuils.fenetreTendance / 86400 { debut += 1 }
+            guard i - debut + 1 >= seuils.joursTendance,
+                  let p = Statistiques.pente(jours[debut...i].map { (x: $0.x, y: $0.y) }) else { continue }
+            if p * 30 <= -seuils.baisseMensuelle { r.insert(jours[i].jour) }
+        }
+        return r
     }
 
     private func peutRemonter(_ repos: [Mesure], jusqua i: Int, depuis s: Statut12V) -> Bool {

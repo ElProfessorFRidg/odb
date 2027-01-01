@@ -11,7 +11,7 @@ final class Magasin {
     var seuils = Seuils() { didSet { recalculer() } }
     var carnet = Carnet() { didSet { recalculer() } }
 
-    private(set) var bilan: Bilan12V
+    private(set) var bilan = Bilan12V()
     /// La 12 V de la batterie actuelle, avec son état déjà calculé.
     private(set) var etats12V: [UUID: Etat12V] = [:]
 
@@ -25,7 +25,6 @@ final class Magasin {
     init(_ options: OptionsLancement) {
         self.options = options
         boitier = options.etat ?? .connecte
-        bilan = Bilan12V(tendance: .pasAssez(jours: 0))
         mesures = options.demo.mesures()
         if options.demo == .partielle { manquantes = [.sante, .temperature] }
         if options.etat == .lecture { progression = 0.6 }
@@ -108,6 +107,8 @@ final class Magasin {
         }
     }
 
+    private func avancer(_ p: Double) { withAnimation(.snappy) { progression = p } }
+
     private func lire() async {
         boitier = .recherche
         progression = 0
@@ -115,9 +116,7 @@ final class Magasin {
         do {
             try await b.connecter()
             boitier = .lecture
-            let r = try await Lecteur().relever(b, complet: true) { [weak self] p in
-                await MainActor.run { withAnimation(.snappy) { self?.progression = p } }
-            }
+            let r = try await Lecteur().relever(b, complet: true) { await self.avancer($0) }
             journal = await b.recues
             manquantes = r.echecs.map(\.grandeur)
             withAnimation(.snappy) { ajouter(r.mesures); boitier = r.mesures.count == 1 ? .voitureMuette : .connecte }
