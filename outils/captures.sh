@@ -27,16 +27,19 @@ xcrun simctl status_bar "$T" override --time 9:41 --batteryState charged --batte
 etape "iPhone démarré"
 
 capture() { # nom, puis arguments de l'app
-  local nom=$1; shift
+  local nom=$1 DEBUT=$SECONDS; shift
   xcrun simctl launch --terminate-running-process "$T" $ID -AppleLanguages "(fr-FR)" -AppleLocale fr_FR "$@" > /dev/null
   sleep "${ATTENTE:-2.5}"
+  [[ "$(xcrun simctl spawn "$T" launchctl list)" == *"$ID"* ]] || { echo "L'app s'est fermée sur $nom"; exit 1; }
   # Un écran encore vide pèse très peu : on attend que l'app soit dessinée.
-  for _ in 1 2 3 4 5; do
+  for essai in 1 2 3 4 5; do
     xcrun simctl io "$T" screenshot "$S/$nom.png" > /dev/null 2>&1
-    [ "$(stat -f %z "$S/$nom.png")" -gt 90000 ] && break
+    [ "$(stat -f %z "$S/$nom.png")" -gt 90000 ] && return
+    echo "$nom : écran vide après $((SECONDS - DEBUT)) s"
+    [ "$essai" = 2 ] && { sample Volta208 1 -file build/pile.txt > /dev/null 2>&1; sed -n '/Call graph/,/^ *+ *[0-9]* .*Thread_/p' build/pile.txt | cut -c1-200 | head -70; } || true
     sleep 2
   done
-  [[ "$(xcrun simctl spawn "$T" launchctl list)" == *"$ID"* ]] || { echo "L'app s'est fermée sur $nom"; exit 1; }
+  echo "L'app est restée vide sur $nom"; exit 1
 }
 
 captures() {

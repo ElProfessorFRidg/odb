@@ -26,12 +26,13 @@ struct HistoriqueVue: View {
             ForEach(parMois(toutes), id: \.mois) { bloc in
                 Section {
                     ForEach(bloc.mesures) { m in
-                        Button { modifiee = m } label: { ligne(m) }
-                            .buttonStyle(.plain)
-                            .disabled(m.grandeur != .tension12V)
-                            .swipeActions {
-                                Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { magasin.supprimer(m) } }
-                            }
+                        // Seule la 12 V se saisit, donc se corrige.
+                        Group {
+                            if m.grandeur == .tension12V { Button { modifiee = m } label: { ligne(m) }.buttonStyle(.plain) } else { ligne(m) }
+                        }
+                        .swipeActions {
+                            Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { magasin.supprimer(m) } }
+                        }
                     }
                 } header: {
                     Text(bloc.mois.formatted(.dateTime.month(.wide).year()).capitalized).font(.headline).foregroundStyle(Color(Palette.texte))

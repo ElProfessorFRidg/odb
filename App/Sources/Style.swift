@@ -351,13 +351,25 @@ struct Ligne<Fin: View>: View {
     let icone: String
     let nom: String
     var couleur = Palette.marque
+    var valeur = ""
     @ViewBuilder let fin: Fin
+    @Environment(\.dynamicTypeSize) private var taille
 
     var body: some View {
         HStack(spacing: F.s) {
             Image(systemName: icone).foregroundStyle(Color(couleur)).frame(minWidth: F.m).accessibilityHidden(true)
-            Text(nom).fontWeight(.medium).minimumScaleFactor(0.7)
-            Spacer(minLength: F.xs)
+            // Texte très agrandi : la valeur passe sous le nom.
+            if taille.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(nom).fontWeight(.medium)
+                    if !valeur.isEmpty { Text(valeur).foregroundStyle(Color(Palette.texteDoux)) }
+                }
+                Spacer(minLength: F.xs)
+            } else {
+                Text(nom).fontWeight(.medium)
+                Spacer(minLength: F.xs)
+                Text(valeur).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
+            }
             fin
         }
         .frame(minHeight: F.xl)
@@ -365,18 +377,13 @@ struct Ligne<Fin: View>: View {
     }
 }
 
-extension Ligne where Fin == LigneValeur {
-    init(_ icone: String, _ nom: String, _ valeur: String = "") { self.init(icone: icone, nom: nom) { LigneValeur(valeur: valeur) } }
+extension Ligne where Fin == Chevron {
+    init(_ icone: String, _ nom: String, _ valeur: String = "") { self.init(icone: icone, nom: nom, valeur: valeur) { Chevron() } }
 }
 
-struct LigneValeur: View {
-    let valeur: String
+struct Chevron: View {
     var body: some View {
-        HStack(spacing: F.xs) {
-            Text(valeur).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).accessibilityHidden(true)
-        }
-        .foregroundStyle(Color(Palette.texteDoux))
+        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true)
     }
 }
 

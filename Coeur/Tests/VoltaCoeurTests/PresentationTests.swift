@@ -60,11 +60,13 @@ struct PresentationTests {
     @Test func sauvegardeIdentiqueApresImport() throws {
         var c = Carnet()
         c.remplacer(le: T0)
-        let s = Sauvegarde(mesures: Demo.bonne.mesures(maintenant: T0, calendrier: utc), alertes: [Alerte(date: T0, type: .faible, valeur: 12.1)], seuils: Seuils(), carnet: c)
+        let s = Sauvegarde(mesures: Demo.bonne.mesures(maintenant: T0, calendrier: utc), alertes: [Alerte(date: T0, type: .faible, valeur: 12.1)], seuils: Seuils(), carnet: c,
+                           etalonnage: Etalonnage(multimetre: 12.6, boitier: 12.5, date: T0))
         let r = try Sauvegarde.lire(s.json())
         #expect(r.mesures == s.mesures)
         #expect(r.alertes == s.alertes)
         #expect(r.carnet == c)
+        #expect(r.etalonnage?.decalage == 0.1)
     }
 
     @Test func csvSansFormule() {

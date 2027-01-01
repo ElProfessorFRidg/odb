@@ -118,6 +118,7 @@ struct CourbeVue: View {
             }
         }
         .chartYScale(domain: d)
+        .chartXScale(range: .plotDimension(endPadding: taille > .xLarge ? F.l : 0))
         .chartXSelection(value: $choix)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: taille > .xLarge ? 2 : 4)) { _ in

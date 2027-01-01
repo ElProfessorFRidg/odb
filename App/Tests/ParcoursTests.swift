@@ -121,7 +121,7 @@ final class ParcoursTests: XCTestCase {
         for theme in ["sombre", "clair"] {
             for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage"] {
                 let app = lancer("-demo", "faible", "-ecran", ecran, "-apparence", theme)
-                XCTAssertTrue(app.wait(for: .runningForeground, timeout: attente))
+                XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: attente) || app.tabBars.firstMatch.exists, "\(ecran) reste vide")
                 sleep(1)
                 try app.performAccessibilityAudit(for: [.contrast, .hitRegion, .sufficientElementDescription, .trait]) { p in
                     guard let e = p.element else { return true }
