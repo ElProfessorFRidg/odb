@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "source": "EscoEvObdScanner, par Esa Pelttari, CC BY 4.0. Vérifié par son auteur sur un Opel Mokka-e de 2023, pas encore sur la e-208.",
+  "calculateurs": [
+    { "nom": "BMS", "requete": "6B4", "reponse": "694" },
+    { "nom": "VCU", "requete": "6A2", "reponse": "682" },
+    { "nom": "Chargeur", "requete": "590", "reponse": "58F" }
+  ],
+  "donnees": [
+    { "grandeur": "charge", "calculateur": "BMS", "identifiant": "D410", "debut": 4, "octets": 2, "diviseur": 512, "min": 0, "max": 100.5 },
+    { "grandeur": "sante", "calculateur": "BMS", "identifiant": "D860", "debut": 5, "octets": 2, "diviseur": 16, "min": 20, "max": 110 },
+    { "grandeur": "tensionPack", "calculateur": "BMS", "identifiant": "D815", "debut": 4, "octets": 2, "diviseur": 16, "min": 200, "max": 500 },
+    { "grandeur": "courantPack", "calculateur": "BMS", "identifiant": "D816", "debut": 4, "octets": 4, "diviseur": 64, "decalage": -1200, "min": -700, "max": 700 },
+    { "grandeur": "energie", "calculateur": "BMS", "identifiant": "D865", "debut": 4, "octets": 2, "diviseur": 64, "min": 0, "max": 60 },
+    { "grandeur": "tension12VVoiture", "calculateur": "BMS", "identifiant": "D822", "debut": 4, "octets": 2, "diviseur": 1000, "min": 6, "max": 17 },
+    { "grandeur": "temperature", "calculateur": "BMS", "identifiant": "D877", "debut": 4, "octets": 1, "decalage": -40, "min": -40, "max": 80 },
+    { "grandeur": "celluleMin", "calculateur": "BMS", "identifiant": "D86F", "debut": 4, "octets": 2, "min": 2000, "max": 4500 },
+    { "grandeur": "celluleMax", "calculateur": "BMS", "identifiant": "D870", "debut": 4, "octets": 2, "min": 2000, "max": 4500 },
+    { "grandeur": "kilometrage", "calculateur": "VCU", "identifiant": "D49C", "debut": 4, "octets": 3, "min": 0, "max": 1000000 },
+    { "grandeur": "temperatureExterieure", "calculateur": "VCU", "identifiant": "D434", "debut": 4, "octets": 1, "signe": true, "min": -50, "max": 60 },
+    { "grandeur": "cableBranche", "calculateur": "Chargeur", "identifiant": "D854", "debut": 4, "octets": 1, "min": 0, "max": 100 }
+  ]
+}
