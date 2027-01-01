@@ -7,6 +7,11 @@ final class ParcoursTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
+    override func tearDown() async throws {
+        guard let t = testRun, !t.hasSucceeded else { return }
+        await photo("echec-\(name.split(separator: " ").last?.dropLast() ?? "")")
+    }
+
     @MainActor private func lancer(_ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(fr-FR)", "-AppleLocale", "fr_FR", "-base", "parcours"] + arguments

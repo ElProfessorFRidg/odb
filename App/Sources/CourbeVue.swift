@@ -31,6 +31,7 @@ struct CourbeVue: View {
     var repere: Double?
     var trou: TimeInterval = 2.5 * 86400
     @State private var choix: Date?
+    @Environment(\.dynamicTypeSize) private var taille
 
     private var choisie: Mesure? {
         guard let choix else { return nil }
@@ -65,7 +66,7 @@ struct CourbeVue: View {
                     HStack(alignment: .firstTextBaseline) { valeur(m); Spacer(); provenance(m) }
                     VStack(alignment: .leading, spacing: 2) { valeur(m); provenance(m) }
                 }
-                graphique.frame(height: F.graphe)
+                graphique.dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(height: F.graphe)
             } else {
                 ContentUnavailableView("Aucune mesure", systemImage: "chart.xyaxis.line").frame(height: F.graphe)
             }
@@ -119,7 +120,7 @@ struct CourbeVue: View {
         .chartYScale(domain: d)
         .chartXSelection(value: $choix)
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+            AxisMarks(values: .automatic(desiredCount: taille > .xLarge ? 2 : 4)) { _ in
                 AxisValueLabel(format: periode == .an || periode == .tout ? .dateTime.month(.abbreviated) : .dateTime.day().month(.abbreviated))
                     .foregroundStyle(Color(Palette.texteDoux))
             }

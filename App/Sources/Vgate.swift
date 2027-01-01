@@ -92,6 +92,7 @@ final class Vgate: NSObject, Boitier {
     func oublier() {
         if let appareil { central?.cancelPeripheralConnection(appareil) }
         (appareil, connu, ecriture, lecture) = (nil, nil, nil, nil)
+        echouer(.deconnecte)
     }
 
     /// Laisse une demande de connexion en attente. iOS la garde, même app suspendue, jusqu'à ce que le boîtier réponde.

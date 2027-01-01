@@ -25,6 +25,8 @@ final class Liaison {
     private var essai: Task<Void, Never>?
     private var recherche: Task<Void, Never>?
     private var premierPlan = false
+    /// Un relevé demandé pendant l'attente entre deux relevés automatiques.
+    private var demande = false
 
     init(_ magasin: Magasin) {
         self.magasin = magasin
@@ -95,6 +97,7 @@ final class Liaison {
     func choisir(_ b: BoitierTrouve) {
         recherche?.cancel()
         recherche = nil
+        session?.cancel()
         nom = b.nom
         guard let vgate else {
             try? magasin.base.ecrire("boitier", BoitierConnu(id: b.id, nom: b.nom))
@@ -117,6 +120,7 @@ final class Liaison {
     func relever() {
         guard !occupe else { return }
         guard nom != nil else { return }
+        if session != nil { demande = true; return }
         guard let vgate else { lancer(manuel: true); return }
         if vgate.estConnecte { lancer(manuel: true) } else { essayer() }
     }
@@ -187,6 +191,8 @@ final class Liaison {
                 retenir()
                 await boucle(vgate, manuel: manuel)
             } catch {
+                // Boîtier oublié ou changé pendant la connexion.
+                guard !Task.isCancelled else { return }
                 withAnimation(.snappy) { etat = vgate.estConnecte ? .endormi : .horsDePortee }
                 vgate.liberer(reprise: 15 * 60)
             }
@@ -200,16 +206,21 @@ final class Liaison {
 
     private func boucle(_ b: some Boitier, manuel: Bool) async {
         let lecteur = Lecteur()
-        var complet: Bool? = manuel ? true : nil
+        demande = manuel
         while !Task.isCancelled {
+            // Un relevé demandé à la main lit tout. Seul, l'app ne réveille pas une voiture éteinte.
+            let complet: Bool? = demande ? true : nil
+            demande = false
             progression = 0
             withAnimation(.snappy) { etat = .lecture }
             guard let r = try? await lecteur.relever(b, complet: complet, seuils: magasin.seuils, progression: { await self.avancer($0) }),
                   let tension = r.mesures.first?.valeur else {
+                guard !Task.isCancelled else { return }
                 withAnimation(.snappy) { etat = .endormi }
                 vgate?.liberer(reprise: 15 * 60)
                 return
             }
+            guard !Task.isCancelled else { return }
             for e in r.echecs where e.erreur == .illisible { journal.noter("Valeur masquée, \(e.grandeur.rawValue) : \(e.brute)") }
             let partiel = complet == true || tension > magasin.seuils.enCharge
             withAnimation(.snappy) {
@@ -217,15 +228,13 @@ final class Liaison {
                 magasin.ajouter(r.mesures)
                 etat = partiel && r.mesures.count == 1 ? .voitureMuette : .connecte
             }
-            // Un relevé demandé à la main ne change pas la suite : voiture éteinte, on libère le boîtier.
-            complet = nil
 
             if directOuvert, await suivreEnDirect(b, lecteur) { continue }
             guard vgate != nil else { return }
             switch Suite.apres(tension: tension, premierPlan: premierPlan, seuils: magasin.seuils) {
             case .relireDans(let s):
                 let fin = Date().addingTimeInterval(s)
-                while Date() < fin, premierPlan, !directOuvert, vgate?.estConnecte == true { try? await Task.sleep(for: .seconds(1)) }
+                while Date() < fin, premierPlan, !directOuvert, !demande, vgate?.estConnecte == true { try? await Task.sleep(for: .seconds(1)) }
                 if vgate?.estConnecte != true { etat = .horsDePortee; return }
                 if !premierPlan { vgate?.liberer(reprise: 15 * 60); return }
             case .deconnecter(let reprise):

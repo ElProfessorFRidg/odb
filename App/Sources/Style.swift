@@ -82,13 +82,15 @@ extension View {
 }
 
 struct BoutonPlein: ButtonStyle {
+    /// Juste la place du mot, pour tenir à côté d'un texte.
+    var court = false
     @Environment(\.isEnabled) private var actif
     func makeBody(configuration c: Configuration) -> some View {
         c.label
             .font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
-            .padding(.horizontal, F.m)
-            .frame(maxWidth: .infinity, minHeight: F.xl)
+            .padding(.horizontal, court ? 17 : F.m)
+            .frame(maxWidth: court ? nil : .infinity, minHeight: F.xl)
             .foregroundStyle(Color(actif ? Palette.surMarque : Palette.texteDoux))
             .background(Color(actif ? Palette.marqueVive : Palette.relief), in: .capsule)
             .scaleEffect(c.isPressed ? 0.97 : 1)
@@ -97,12 +99,13 @@ struct BoutonPlein: ButtonStyle {
 }
 
 struct BoutonDoux: ButtonStyle {
+    var court = false
     func makeBody(configuration c: Configuration) -> some View {
         c.label
             .font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
-            .padding(.horizontal, F.m)
-            .frame(maxWidth: .infinity, minHeight: F.xl)
+            .padding(.horizontal, court ? 17 : F.m)
+            .frame(maxWidth: court ? nil : .infinity, minHeight: F.xl)
             .foregroundStyle(Color(Palette.texte))
             .background(Color(Palette.relief), in: .capsule)
             .scaleEffect(c.isPressed ? 0.97 : 1)
@@ -175,6 +178,7 @@ struct Pastilles<T: Hashable>: View {
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(c.nom == "Temp." ? "Température" : c.nom)
                 .accessibilityAddTraits(actif ? .isSelected : [])
             }
         }
@@ -302,7 +306,7 @@ struct Tuile<Dessin: View>: View {
 }
 
 extension Tuile where Dessin == IconeTuile {
-    init(_ g: Grandeur, _ valeur: String?) { self.init(nom: Textes.nom(g), valeur: valeur ?? "–") { IconeTuile(nom: g.icone) } }
+    init(_ g: Grandeur, _ valeur: String?) { self.init(nom: g == .tension12VVoiture ? "12 V" : Textes.nom(g), valeur: valeur ?? "–") { IconeTuile(nom: g.icone) } }
     init(nom: String, valeur: String, icone: String) { self.init(nom: nom, valeur: valeur) { IconeTuile(nom: icone) } }
 }
 
@@ -321,5 +325,89 @@ struct Grille<Contenu: View>: View {
     var body: some View {
         let n = taille.isAccessibilitySize ? 1 : taille > .xLarge ? min(2, colonnes) : colonnes
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: F.s), count: n), spacing: F.s) { contenu }
+    }
+}
+
+// MARK: Réglages
+
+/// Carte qui regroupe des lignes, séparées par un trait.
+struct Bloc<Contenu: View>: View {
+    @ViewBuilder let contenu: Contenu
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { contenu }
+            .foregroundStyle(Color(Palette.texte))
+            .padding(.horizontal, F.m).padding(.vertical, F.xxs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(Palette.surface), in: .rect(cornerRadius: F.l, style: .continuous))
+    }
+}
+
+struct Trait: View {
+    var body: some View { Rectangle().fill(Color(Palette.trait)).frame(height: 1).accessibilityHidden(true) }
+}
+
+/// Icône, nom, puis valeur ou réglage à droite.
+struct Ligne<Fin: View>: View {
+    let icone: String
+    let nom: String
+    var couleur = Palette.marque
+    @ViewBuilder let fin: Fin
+
+    var body: some View {
+        HStack(spacing: F.s) {
+            Image(systemName: icone).foregroundStyle(Color(couleur)).frame(minWidth: F.m).accessibilityHidden(true)
+            Text(nom).fontWeight(.medium)
+            Spacer(minLength: F.xs)
+            fin
+        }
+        .frame(minHeight: F.xl)
+        .contentShape(.rect)
+    }
+}
+
+extension Ligne where Fin == LigneValeur {
+    init(_ icone: String, _ nom: String, _ valeur: String = "") { self.init(icone: icone, nom: nom) { LigneValeur(valeur: valeur) } }
+}
+
+struct LigneValeur: View {
+    let valeur: String
+    var body: some View {
+        HStack(spacing: F.xs) {
+            Text(valeur).monospacedDigit().multilineTextAlignment(.trailing)
+            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).accessibilityHidden(true)
+        }
+        .foregroundStyle(Color(Palette.texteDoux))
+    }
+}
+
+/// Une valeur avec deux boutons ronds, moins et plus.
+struct Reglage: View {
+    let icone: String
+    let nom: String
+    let valeur: String
+    var couleur = Palette.marque
+    let changer: (Double) -> Void
+    @Environment(\.dynamicTypeSize) private var taille
+
+    var body: some View {
+        let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: F.xs))
+        d {
+            Ligne(icone: icone, nom: nom, couleur: couleur) { Text(valeur).fontWeight(.bold).monospacedDigit().contentTransition(.numericText()) }
+            HStack(spacing: F.xs) { bouton("minus", -1); bouton("plus", 1) }
+        }
+        .padding(.vertical, F.xxs)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(nom)
+        .accessibilityValue(valeur)
+        .accessibilityAdjustableAction { changer($0 == .increment ? 1 : -1) }
+    }
+
+    private func bouton(_ i: String, _ sens: Double) -> some View {
+        Button { withAnimation(.snappy) { changer(sens) } } label: {
+            Image(systemName: i).font(.body.weight(.bold)).foregroundStyle(Color(Palette.texte))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: 45, height: 45).background(Color(Palette.relief), in: .circle)
+        }
+        .buttonStyle(.plain)
     }
 }

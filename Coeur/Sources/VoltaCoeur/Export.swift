@@ -7,9 +7,10 @@ public struct Sauvegarde: Codable, Sendable {
     public var alertes: [Alerte]
     public var seuils: Seuils
     public var carnet: Carnet
+    public var etalonnage: Etalonnage?
 
-    public init(mesures: [Mesure], alertes: [Alerte], seuils: Seuils, carnet: Carnet) {
-        (self.mesures, self.alertes, self.seuils, self.carnet) = (mesures, alertes, seuils, carnet)
+    public init(mesures: [Mesure], alertes: [Alerte], seuils: Seuils, carnet: Carnet, etalonnage: Etalonnage? = nil) {
+        (self.mesures, self.alertes, self.seuils, self.carnet, self.etalonnage) = (mesures, alertes, seuils, carnet, etalonnage)
     }
 
     public func json() throws -> Data {

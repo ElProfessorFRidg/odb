@@ -87,6 +87,7 @@ private struct RapportVue: View {
                    repere: magasin.seuils.garantieSante, nom: "Garantie")
             Spacer(minLength: 0)
             Text("Relevés faits sur la prise diagnostic, en lecture seule. La tension au repos ne remplace pas un test de la 12 V en charge. Formules : EscoEvObdScanner, Esa Pelttari, CC BY 4.0. Volta 208 \(ReglagesVue.version).")
+                .fixedSize(horizontal: false, vertical: true)
                 .font(.system(size: 9)).foregroundStyle(c(Palette.texteDoux))
         }
         .font(.system(size: 12))
@@ -118,7 +119,7 @@ private struct RapportVue: View {
             Text(titre).font(.system(size: 10)).foregroundStyle(c(Palette.texteDoux))
             Chart {
                 RuleMark(y: .value("Repère", repere)).foregroundStyle(c(Affichage12V.urgent.encre)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                    .annotation(position: .bottom, alignment: .leading) { Text(nom).font(.system(size: 9)).foregroundStyle(c(Affichage12V.urgent.encre)) }
+                    .annotation(position: .top, alignment: .leading) { Text(nom).font(.system(size: 9)).foregroundStyle(c(Affichage12V.urgent.encre)) }
                 ForEach(Array(s.enumerated()), id: \.offset) { i, seg in
                     ForEach(seg, id: \.date) { LineMark(x: .value("Date", $0.date), y: .value("Valeur", $0.valeur), series: .value("Partie", i)).foregroundStyle(c(Palette.marque)) }
                 }

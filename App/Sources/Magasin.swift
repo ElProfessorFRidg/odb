@@ -61,6 +61,9 @@ final class Magasin {
 
     var regles: Batterie12V { Batterie12V(seuils: seuils, pose: carnet.pose) }
 
+    /// L'âge des mesures et le statut changent avec le temps, même sans nouvelle mesure.
+    func rafraichir() { recalculer(); noterSilence() }
+
     private func recalculer() {
         let r = regles
         bilan = r.bilan(mesures)
@@ -155,7 +158,7 @@ final class Magasin {
     // MARK: Fichiers
 
     /// Relue dans la base : l'export contient aussi les relevés que l'app n'affiche plus un par un.
-    func sauvegarde() throws -> Sauvegarde { Sauvegarde(mesures: try base.toutes(), alertes: alertes, seuils: seuils, carnet: carnet) }
+    func sauvegarde() throws -> Sauvegarde { Sauvegarde(mesures: try base.toutes(), alertes: alertes, seuils: seuils, carnet: carnet, etalonnage: etalonnage) }
 
     /// Fusionne une sauvegarde : les mesures déjà présentes ne sont pas doublées.
     func importer(_ s: Sauvegarde) throws -> Int {
@@ -168,6 +171,7 @@ final class Magasin {
         mesures = try base.aAfficher()
         seuils = s.seuils
         carnet = s.carnet
+        etalonnage = s.etalonnage ?? etalonnage
         return nouvelles.count
     }
 

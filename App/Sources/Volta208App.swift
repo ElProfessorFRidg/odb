@@ -57,7 +57,19 @@ final class Appli {
     var liaison: Liaison { actif.1 }
 
     func basculerDemo() { essai = demo ? nil : Self.creer(options, demo: true) }
-    func premierPlan(_ oui: Bool) { vrai?.1.premierPlan(oui) }
+
+    private var horloge: Task<Void, Never>?
+    func premierPlan(_ oui: Bool) {
+        vrai?.1.premierPlan(oui)
+        horloge?.cancel()
+        guard oui else { return }
+        horloge = Task {
+            while !Task.isCancelled {
+                magasin.rafraichir()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
 }
 
 enum Theme: String, CaseIterable {

@@ -21,9 +21,8 @@ struct SaisieVue: View {
                         TextField("Tension", text: $tension, prompt: Text(Textes.nombre(magasin.bilan.derniere?.valeur ?? 12.6, min: 1, max: 2)).foregroundStyle(Color(Palette.texteDoux)))
                             .keyboardType(.decimalPad)
                             .focused($actif)
-                            .multilineTextAlignment(.trailing)
                             .font(.system(size: F.xl, weight: .bold, design: .rounded)).monospacedDigit()
-                            .frame(maxWidth: 178)
+                            .fixedSize()
                             .accessibilityIdentifier("tension")
                         Text("V").font(.title2.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux))
                     }
@@ -45,7 +44,7 @@ struct SaisieVue: View {
                 .padding(F.s)
             }
             .scrollDismissesKeyboard(.interactively)
-            .ecran(mesure == nil ? "Nouvelle mesure" : "Modifier")
+            .ecran(mesure == nil ? "Tension" : "Modifier")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { fermer() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Enregistrer", action: enregistrer).fontWeight(.bold).disabled(valeur == nil) }

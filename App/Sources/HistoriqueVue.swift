@@ -20,7 +20,7 @@ struct HistoriqueVue: View {
                           incertaines: Set(courbe.filter { magasin.etats12V[$0.id] == .incertaine }.map(\.id)), trou: grandeur == .tension12V ? 2.5 * 86400 : 5 * 86400)
                 Pastilles(titre: "Période", choix: Periode.choix, valeur: $periode)
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: F.s, bottom: F.s, trailing: F.s))
+            .listRowInsets(EdgeInsets(top: F.s, leading: F.s, bottom: F.s, trailing: F.s))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             ForEach(parMois(toutes), id: \.mois) { bloc in
@@ -79,7 +79,7 @@ struct HistoriqueVue: View {
             Image(systemName: etat == .enCharge ? "bolt.fill" : etat == .incertaine ? "questionmark.circle" : m.grandeur.icone)
                 .foregroundStyle(Color(etat == .incertaine ? Palette.texteDoux : etat == .enCharge ? Affichage12V.enCharge.encre : Palette.marque)).frame(width: F.l)
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute())).foregroundStyle(Color(Palette.texte))
+                Text("\(m.date.formatted(.dateTime.weekday(.abbreviated).day())), \(m.date.formatted(date: .omitted, time: .shortened))").foregroundStyle(Color(Palette.texte))
                 Text(Textes.nom(m.source) + (etat == .incertaine ? ", incertaine" : etat == .enCharge ? ", en charge" : "")).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
             Spacer()

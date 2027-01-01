@@ -40,7 +40,8 @@ captures() {
   ATTENTE=13 capture prechauffage -demo bonne
   rm "$S/prechauffage.png"
   for A in sombre clair; do
-    for E in accueil detail12V detailPack direct historique historiquePack saisie reglages seuils; do capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
+    for E in accueil detail12V detailPack historique historiquePack saisie reglages seuils; do capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
+    ATTENTE=8 capture "direct-$A" -demo bonne -ecran direct -apparence $A
     for D in faible aConfirmer vide; do capture "etat-$D-$A" -demo $D -apparence $A; done
     capture "boitier-endormi-$A" -demo bonne -etat endormi -apparence $A
     capture "detail12V-faible-$A" -demo faible -ecran detail12V -apparence $A
@@ -51,7 +52,7 @@ captures() {
   capture alertes-sombre -demo faible -ecran alertes -apparence sombre
   for G in extra-extra-extra-large accessibility-extra-large; do
     xcrun simctl ui "$T" content_size $G
-    for E in accueil detail12V detailPack historique saisie reglages; do capture "texte-$G-$E" -demo bonne -ecran $E -apparence sombre; done
+    for E in accueil detail12V detailPack historique saisie reglages; do ATTENTE=5 capture "texte-$G-$E" -demo bonne -ecran $E -apparence sombre; done
   done
   xcrun simctl ui "$T" content_size large
   etape "$(ls "$S" | wc -l | tr -d ' ') captures"

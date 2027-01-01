@@ -17,11 +17,11 @@ struct AccueilVue: View {
                 if let e = magasin.erreurBase { ErreurBaseVue(detail: e) }
                 Consigne(boitiers: $boitiers)
                 if let m = magasin.aConfirmer { ConfirmationRepos(mesure: m) }
-                Carte12V()
+                Carte12V(courbe: !bande)
                 CartePack(direct: $direct)
                 TuilesPack()
                 if let a = magasin.alertes.first {
-                    NavigationLink(value: Destination.alertes) { LigneAlerte(alerte: a).carte(F.s, rayon: F.m) }.buttonStyle(.plain)
+                    NavigationLink(value: Destination.alertes) { LigneAlerte(alerte: a, courte: true).carte(F.s, rayon: F.m) }.buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, F.s)
@@ -43,6 +43,9 @@ struct AccueilVue: View {
             }
         }
     }
+
+    /// Une consigne ou une question prend la place de la petite courbe : tout reste visible sans défiler.
+    private var bande: Bool { magasin.aConfirmer != nil || [.endormi, .voitureMuette, .bluetoothCoupe, .autorisationRefusee].contains(liaison.etat) }
 
     private var entete: some View {
         HStack(spacing: F.xs) {
@@ -83,8 +86,12 @@ private struct Consigne: View {
 
     private func bande(_ icone: String, _ texte: String, _ bouton: String?, _ action: @escaping () -> Void) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: F.s) { consigne(icone, texte); Spacer(minLength: 0); if let bouton { capsule(bouton, action).fixedSize() } }
-            VStack(alignment: .leading, spacing: F.s) { consigne(icone, texte); if let bouton { capsule(bouton, action) } }
+            HStack(spacing: F.xs) {
+                consigne(icone, texte)
+                Spacer(minLength: 0)
+                if let bouton { Button(bouton, action: action).buttonStyle(BoutonPlein(court: true)) }
+            }
+            VStack(alignment: .leading, spacing: F.s) { consigne(icone, texte); if let bouton { Button(bouton, action: action).buttonStyle(BoutonPlein()) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .carte(F.s, rayon: F.l)
@@ -96,8 +103,6 @@ private struct Consigne: View {
         }
         .padding(.leading, F.xxs).frame(minHeight: F.xl)
     }
-
-    private func capsule(_ t: String, _ action: @escaping () -> Void) -> some View { Button(t, action: action).buttonStyle(BoutonPlein()) }
 }
 
 private struct ErreurBaseVue: View {
@@ -122,11 +127,12 @@ extension Magasin {
 }
 
 private struct Carte12V: View {
+    let courbe: Bool
     @Environment(Magasin.self) private var magasin
     @Environment(\.dynamicTypeSize) private var taille
 
     private var affichage: Affichage12V { Affichage12V(magasin.bilan) }
-    private var mesure: Mesure? { magasin.bilan.enCharge ? magasin.bilan.derniere : magasin.bilan.derniereAuRepos }
+    private var mesure: Mesure? { magasin.bilan.enCharge ? magasin.bilan.derniere : magasin.bilan.derniereAuRepos ?? magasin.bilan.derniere }
     private var ancienne: Bool { mesure.map { Date().timeIntervalSince($0.date) > magasin.seuils.donneesAnciennes } ?? false }
 
     var body: some View {
@@ -149,8 +155,10 @@ private struct Carte12V: View {
                     }
                     .frame(height: 199)
                 }
-                MiniCourbe(points: magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) }))
-                    .frame(height: 45)
+                if courbe {
+                    MiniCourbe(points: magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) }))
+                        .frame(height: F.l)
+                }
             }
             .foregroundStyle(Color(Palette.texte))
             .carte()
@@ -169,16 +177,16 @@ private struct Carte12V: View {
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(mesure.map { Textes.nombre($0.valeur, min: 1, max: 2) } ?? "–")
-                        .font(.system(size: 60, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
-                    Text("V").font(.title2.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .font(.system(size: F.xl, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+                    if mesure != nil { Text("V").font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .frame(maxWidth: 158)
+                .frame(maxWidth: 153)
                 Label(affichage.mot, systemImage: affichage.icone)
                     .font(.headline).foregroundStyle(Color(affichage.encre)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
-            .padding(.bottom, F.xxs)
+            .padding(.top, 45)
         }
         .frame(height: 199)
     }
@@ -202,7 +210,7 @@ private struct Carte12V: View {
     }
 
     @ViewBuilder private var charge: some View {
-        if let m = mesure, !magasin.bilan.enCharge {
+        if let m = magasin.bilan.derniereAuRepos, !magasin.bilan.enCharge {
             Text("≈ \(Textes.nombre(Batterie12V.chargeEstimee(m.valeur), max: 0)) %").font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
         }
     }
@@ -248,24 +256,32 @@ private struct ConfirmationRepos: View {
 
     var body: some View {
         let probable = magasin.arretProbable(a: mesure.date, sauf: mesure)
-        VStack(alignment: .leading, spacing: F.s) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("À l’arrêt depuis plus de 2 h ?").font(.headline).foregroundStyle(Color(Palette.texte))
-                Spacer(minLength: F.xs)
-                Text("\(Textes.volts(mesure.valeur)), \(mesure.date.formatted(date: .omitted, time: .shortened))")
-                    .font(.subheadline).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
-            }
-            HStack(spacing: F.xs) {
-                bouton("Oui", .arretConfirme, plein: probable)
-                bouton("Non", .arretRecent, plein: !probable)
-            }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: F.xs) { question; Spacer(minLength: 0); reponses(probable, court: true) }
+            VStack(alignment: .leading, spacing: F.s) { question; reponses(probable, court: false) }
         }
-        .carte()
+        .padding(.leading, F.xs)
+        .carte(F.s)
     }
 
-    @ViewBuilder private func bouton(_ t: String, _ c: Contexte, plein: Bool) -> some View {
+    private var question: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Éteinte depuis 2 h ?").font(.headline).foregroundStyle(Color(Palette.texte))
+            Text("\(Textes.volts(mesure.valeur)), \(mesure.date.formatted(date: .omitted, time: .shortened))")
+                .font(.subheadline).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
+        }
+    }
+
+    private func reponses(_ probable: Bool, court: Bool) -> some View {
+        HStack(spacing: F.xs) {
+            bouton("Oui", .arretConfirme, plein: probable, court: court)
+            bouton("Non", .arretRecent, plein: !probable, court: court)
+        }
+    }
+
+    @ViewBuilder private func bouton(_ t: String, _ c: Contexte, plein: Bool, court: Bool) -> some View {
         let b = Button(t) { withAnimation(.snappy) { magasin.confirmer(mesure, c) } }
-        if plein { b.buttonStyle(BoutonPlein()) } else { b.buttonStyle(BoutonDoux()) }
+        if plein { b.buttonStyle(BoutonPlein(court: court)) } else { b.buttonStyle(BoutonDoux(court: court)) }
     }
 }
 
@@ -298,6 +314,7 @@ private struct CartePack: View {
                             Label(Textes.valeur(e.valeur, .energie), systemImage: "bolt.fill").font(.headline).monospacedDigit().foregroundStyle(Color(Palette.texte))
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Cellules(niveau: c?.valeur ?? 0)
                 }
                 .foregroundStyle(Color(Palette.texte))
@@ -342,14 +359,19 @@ private struct TuilesPack: View {
 
 struct LigneAlerte: View {
     let alerte: Alerte
+    /// Une seule ligne, pour l'accueil.
+    var courte = false
+
     var body: some View {
         HStack(spacing: F.s) {
-            Image(systemName: alerte.affichage.icone).font(.title3).foregroundStyle(Color(alerte.affichage.encre)).frame(width: F.l)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Textes.alerte(alerte).corps).font(.subheadline.weight(.medium)).foregroundStyle(Color(Palette.texte))
+            Image(systemName: alerte.affichage.icone).font(courte ? .body : .title3).foregroundStyle(Color(alerte.affichage.encre)).frame(minWidth: F.m)
+            let d = courte ? AnyLayout(HStackLayout(alignment: .firstTextBaseline)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            d {
+                Text(courte ? Textes.alerte(alerte).titre : Textes.alerte(alerte).corps).font(.subheadline.weight(.semibold)).foregroundStyle(Color(Palette.texte))
+                if courte { Spacer(minLength: F.xs) }
                 Text(Textes.age(alerte.date)).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
-            Spacer(minLength: 0)
+            if courte { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)) } else { Spacer(minLength: 0) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("alerte")

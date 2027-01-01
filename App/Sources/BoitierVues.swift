@@ -121,8 +121,12 @@ struct DirectVue: View {
                                 .font(.system(size: F.xxl, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
                                 .lineLimit(1).minimumScaleFactor(0.5)
                             Text("kW").font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux))
-                            Label((puissance ?? 0) < 0 ? "Récupère" : "Consomme", systemImage: (puissance ?? 0) < 0 ? "arrow.down.left" : "arrow.up.right")
-                                .font(.headline).foregroundStyle(Color((puissance ?? 0) < 0 ? Affichage12V.bonne.encre : Palette.marque))
+                            if liaison.etat == .connecte, let puissance {
+                                Label(puissance < 0 ? "Récupère" : "Consomme", systemImage: puissance < 0 ? "arrow.down.left" : "arrow.up.right")
+                                    .font(.headline).foregroundStyle(Color(puissance < 0 ? Affichage12V.bonne.encre : Palette.marque))
+                            } else {
+                                Label(liaison.etat.texte, systemImage: liaison.etat.icone).font(.headline).foregroundStyle(Color(Palette.texteDoux))
+                            }
                         }
                         .padding(.top, F.m)
                     }

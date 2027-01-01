@@ -18,51 +18,57 @@ struct ReglagesVue: View {
 
     var body: some View {
         @Bindable var magasin = magasin
-        Form {
-            Group {
-                Section("Boîtier") {
-                    Button { boitiers = true } label: { ligne("powerplug.fill", liaison.nom ?? "Choisir un boîtier", liaison.nom == nil ? "" : liaison.etat.texte) }
+        ScrollView {
+            VStack(spacing: F.s) {
+                Bloc {
+                    Button { boitiers = true } label: { Ligne("powerplug.fill", liaison.nom ?? "Choisir un boîtier", liaison.nom == nil ? "" : liaison.etat.texte) }
+                    Trait()
                     NavigationLink(value: Destination.etalonnage) {
-                        ligne("plusminus", "Étalonnage", magasin.etalonnage.map { ($0.decalage > 0 ? "+" : "") + Textes.volts($0.decalage) } ?? "")
+                        Ligne("plusminus", "Étalonnage", magasin.etalonnage.map { ($0.decalage > 0 ? "+" : "") + Textes.volts($0.decalage) } ?? "")
                     }
                     if liaison.nom != nil, !appli.demo {
-                        Button("Oublier ce boîtier", role: .destructive, action: liaison.oublier).foregroundStyle(Color(Affichage12V.urgent.encre))
+                        Trait()
+                        Button(action: liaison.oublier) { Ligne(icone: "xmark.circle.fill", nom: "Oublier ce boîtier", couleur: Affichage12V.urgent.encre) { EmptyView() } }
                     }
                 }
-                Section("Alertes") {
+                Grille(colonnes: 4) {
+                    action("doc.richtext.fill", "Rapport", "Rapport PDF") { rapport = RapportPDF(magasin) }
+                    action("tablecells.fill", "CSV", "Exporter en CSV") { exporter(csv: true) }
+                    action("externaldrive.fill", "Sauvegarde", "Sauvegarder") { exporter(csv: false) }
+                    action("square.and.arrow.down.fill", "Importer", "Importer") { choixFichier = true }
+                }
+                Bloc {
                     if refusees {
-                        Button { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { ouvrir(u) } } label: { ligne("bell.slash.fill", "Notifications refusées", "Autoriser") }
+                        Button { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { ouvrir(u) } } label: { Ligne("bell.slash.fill", "Notifications refusées", "Autoriser") }
+                        Trait()
                     }
-                    NavigationLink(value: Destination.seuils) { ligne("slider.horizontal.3", "Seuils", "") }
-                    Toggle(isOn: $magasin.rappel.actif) { ligne("alarm.fill", "Rappel de relevé", "") }
+                    NavigationLink(value: Destination.seuils) { Ligne("slider.horizontal.3", "Seuils d’alerte") }
+                    Trait()
+                    Toggle(isOn: $magasin.rappel.actif.animation(.snappy)) { Ligne(icone: "alarm.fill", nom: "Rappel") { EmptyView() } }
                     if magasin.rappel.actif {
-                        Picker("Jour", selection: $magasin.rappel.jour) {
-                            ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text(Calendar.current.weekdaySymbols[$0 - 1].capitalized).tag($0) }
+                        HStack {
+                            Picker("Jour", selection: $magasin.rappel.jour) {
+                                ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text(Calendar.current.weekdaySymbols[$0 - 1].capitalized).tag($0) }
+                            }
+                            Spacer()
+                            Picker("Heure", selection: $magasin.rappel.heure) { ForEach(5...12, id: \.self) { Text("\($0) h").tag($0) } }
                         }
-                        Picker("Heure", selection: $magasin.rappel.heure) { ForEach(5...12, id: \.self) { Text("\($0) h").tag($0) } }
+                        .labelsHidden().padding(.leading, F.m).frame(minHeight: 45)
                     }
                 }
-                Section("Données") {
-                    Button { rapport = RapportPDF(magasin) } label: { ligne("doc.richtext.fill", "Rapport PDF", "") }
-                    Button { exporter(csv: true) } label: { ligne("tablecells.fill", "Exporter en CSV", "") }
-                    Button { exporter(csv: false) } label: { ligne("externaldrive.fill", "Sauvegarder", "") }
-                    Button { choixFichier = true } label: { ligne("square.and.arrow.down.fill", "Importer", "") }
+                Pastilles(titre: "Thème", choix: Theme.allCases.map { (valeur: $0, nom: $0.nom) }, valeur: $theme)
+                Bloc {
+                    Button { withAnimation { appli.basculerDemo() } } label: { Ligne("play.circle.fill", appli.demo ? "Quitter la démo" : "Voir la démo") }
+                    Trait()
+                    NavigationLink(value: Destination.diagnostic) { Ligne("waveform.path.ecg", "Diagnostic") }
                 }
-                Section("Apparence") {
-                    Picker(selection: $theme) { ForEach(Theme.allCases, id: \.self) { Text($0.nom) } } label: { ligne("circle.lefthalf.filled", "Thème", "") }
-                    Button { withAnimation { appli.basculerDemo() } } label: { ligne("play.circle.fill", appli.demo ? "Quitter la démo" : "Voir la démo", "") }
-                }
-                Section {
-                    NavigationLink(value: Destination.diagnostic) { ligne("waveform.path.ecg", "Diagnostic", "") }
-                    LabeledContent("Version", value: Self.version)
-                } footer: {
-                    Text("Formules : EscoEvObdScanner, Esa Pelttari, CC BY 4.0").foregroundStyle(Color(Palette.texteDoux))
-                }
+                Text("Volta 208 \(Self.version)\nFormules : EscoEvObdScanner, Esa Pelttari, CC BY 4.0")
+                    .font(.footnote).multilineTextAlignment(.center).foregroundStyle(Color(Palette.texteDoux))
             }
-            .listRowBackground(Color(Palette.surface))
-            .foregroundStyle(Color(Palette.texte))
+            .buttonStyle(.plain)
+            .padding(F.s)
         }
-        .formulaire("Réglages")
+        .ecran("Réglages")
         .sheet(isPresented: $boitiers) { ChoixBoitierVue() }
         .sheet(item: $apercu) { ImportVue(apercu: $0) { message = $0 } }
         .sheet(item: $rapport) { RapportApercuVue(rapport: $0) }
@@ -79,13 +85,16 @@ struct ReglagesVue: View {
         }
     }
 
-    private func ligne(_ icone: String, _ nom: String, _ valeur: String) -> some View {
-        HStack(spacing: F.s) {
-            Image(systemName: icone).foregroundStyle(Color(Palette.marque)).frame(width: F.m)
-            Text(nom).foregroundStyle(Color(Palette.texte))
-            if !valeur.isEmpty { Spacer(minLength: F.xs); Text(valeur).monospacedDigit().foregroundStyle(Color(Palette.texteDoux)) }
+    private func action(_ icone: String, _ nom: String, _ vocal: String, _ faire: @escaping () -> Void) -> some View {
+        Button(action: faire) {
+            VStack(spacing: F.xxs) {
+                Image(systemName: icone).font(.title3).foregroundStyle(Color(Palette.marque)).frame(height: F.l)
+                Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity)
+            .carte(F.xs, rayon: F.m)
         }
-        .frame(minHeight: F.l)
+        .accessibilityLabel(vocal)
     }
 
     static var version: String {
@@ -199,43 +208,56 @@ struct SeuilsVue: View {
     var body: some View {
         @Bindable var magasin = magasin
         let s = magasin.seuils
-        Form {
-            Group {
-                Section("12 V au repos") {
+        ScrollView {
+            VStack(spacing: F.s) {
+                Bloc {
+                    zones.padding(.top, F.m).padding(.bottom, F.xs)
                     // Chaque seuil reste sous le précédent.
-                    reglage(.surveiller, $magasin.seuils.bonne, (s.faible + 0.05)...12.8)
-                    reglage(.faible, $magasin.seuils.faible, (s.urgent + 0.05)...(s.bonne - 0.05))
-                    reglage(.urgent, $magasin.seuils.urgent, 11.5...(s.faible - 0.05))
+                    reglage(.surveiller, \.bonne, (s.faible + 0.05)...12.8)
+                    Trait()
+                    reglage(.faible, \.faible, (s.urgent + 0.05)...(s.bonne - 0.05))
+                    Trait()
+                    reglage(.urgent, \.urgent, 11.5...(s.faible - 0.05))
                 }
-                Section("Grosse batterie") {
-                    Toggle("Alerte de charge basse", isOn: $magasin.seuils.alerteChargeBasse)
+                Bloc {
+                    Toggle(isOn: $magasin.seuils.alerteChargeBasse.animation(.snappy)) { Ligne(icone: "battery.25percent", nom: "Charge basse") { EmptyView() } }
                     if s.alerteChargeBasse {
-                        Stepper(value: $magasin.seuils.chargeBasse, in: 5...50, step: 5) { LabeledContent("Sous", value: "\(Textes.nombre(s.chargeBasse)) %") }
+                        Trait()
+                        Reglage(icone: "percent", nom: "Sous", valeur: "\(Textes.nombre(s.chargeBasse)) %") { magasin.seuils.chargeBasse = borner(s.chargeBasse + 5 * $0, 5...50) }
                     }
                 }
-                Section("Garantie") {
-                    Stepper(value: $magasin.seuils.garantieSante, in: 50...90, step: 5) { LabeledContent("Santé", value: "\(Textes.nombre(s.garantieSante)) %") }
-                    Stepper(value: $magasin.seuils.garantieAnnees, in: 1...15) { LabeledContent("Durée", value: "\(s.garantieAnnees) ans") }
-                    Stepper(value: $magasin.seuils.garantieKm, in: 50_000...300_000, step: 10_000) { LabeledContent("Distance", value: "\(Textes.nombre(s.garantieKm)) km") }
+                Bloc {
+                    Text("Garantie").font(.headline).padding(.top, F.s)
+                    Reglage(icone: "heart.fill", nom: "Santé", valeur: "\(Textes.nombre(s.garantieSante)) %") { magasin.seuils.garantieSante = borner(s.garantieSante + 5 * $0, 50...90) }
+                    Trait()
+                    Reglage(icone: "calendar", nom: "Durée", valeur: "\(s.garantieAnnees) ans") { magasin.seuils.garantieAnnees = Int(borner(Double(s.garantieAnnees) + $0, 1...15)) }
+                    Trait()
+                    Reglage(icone: "road.lanes", nom: "Distance", valeur: "\(Textes.nombre(s.garantieKm)) km") { magasin.seuils.garantieKm = borner(s.garantieKm + 10_000 * $0, 50_000...300_000) }
                 }
-                Section { Button("Valeurs d’origine") { withAnimation { magasin.seuils = Seuils() } }.disabled(s == Seuils()) }
+                if s != Seuils() { Button("Valeurs d’origine") { withAnimation { magasin.seuils = Seuils() } }.buttonStyle(BoutonDoux()) }
             }
-            .listRowBackground(Color(Palette.surface))
+            .padding(F.s)
         }
-        .formulaire("Seuils")
+        .ecran("Seuils")
     }
 
-    private func reglage(_ a: Affichage12V, _ v: Binding<Double>, _ bornes: ClosedRange<Double>) -> some View {
-        Stepper {
-            LabeledContent { Text("< \(Textes.volts(v.wrappedValue))").monospacedDigit() } label: {
-                Label { Text(a.mot) } icon: { Image(systemName: a.icone).foregroundStyle(Color(a.encre)) }
+    /// La jauge de l'accueil, mise à plat.
+    private var zones: some View {
+        GeometryReader { g in
+            ForEach(Array(magasin.zones12V.enumerated()), id: \.offset) { _, z in
+                Capsule().fill(z.couleur).frame(width: max(0, (z.a - z.de) * g.size.width - 3)).offset(x: z.de * g.size.width)
             }
-        } onIncrement: {
-            v.wrappedValue = min(bornes.upperBound, ((v.wrappedValue + 0.05) * 100).rounded() / 100)
-        } onDecrement: {
-            v.wrappedValue = max(bornes.lowerBound, ((v.wrappedValue - 0.05) * 100).rounded() / 100)
         }
-        .accessibilityIdentifier("seuil-\(a.mot)")
+        .frame(height: F.s)
+        .accessibilityHidden(true)
+    }
+
+    private func borner(_ v: Double, _ b: ClosedRange<Double>) -> Double { min(b.upperBound, max(b.lowerBound, v)) }
+
+    private func reglage(_ a: Affichage12V, _ c: WritableKeyPath<Seuils, Double>, _ bornes: ClosedRange<Double>) -> some View {
+        Reglage(icone: a.icone, nom: a.mot, valeur: "< \(Textes.volts(magasin.seuils[keyPath: c]))", couleur: a.encre) {
+            magasin.seuils[keyPath: c] = (borner(magasin.seuils[keyPath: c] + 0.05 * $0, bornes) * 100).rounded() / 100
+        }
     }
 }
 
@@ -280,8 +302,8 @@ struct EtalonnageVue: View {
 
     private func colonne(_ icone: String, _ nom: String, @ViewBuilder _ v: () -> some View) -> some View {
         VStack(spacing: F.xs) {
-            Image(systemName: icone).font(.title2).foregroundStyle(Color(Palette.marque))
-            v().font(.system(size: F.l, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.5)
+            Image(systemName: icone).font(.title2).foregroundStyle(Color(Palette.marque)).frame(height: F.l).accessibilityHidden(true)
+            v().font(.system(size: F.l, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.5).frame(height: 45)
             Text(nom).font(.subheadline).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
