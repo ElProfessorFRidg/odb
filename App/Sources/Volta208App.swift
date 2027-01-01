@@ -79,6 +79,7 @@ enum Theme: String, CaseIterable {
 }
 
 /// Arguments des captures et des tests : `-demo faible -ecran detail12V -etat endormi -apparence sombre`.
+/// `-scenario batterieFaible` branche le faux boîtier sur une vraie base, et `-base essai` choisit laquelle.
 struct OptionsLancement {
     enum Ecran: String {
         case accueil, detail12V, detailPack, direct, historique, historiquePack, saisie, alertes, reglages, seuils, diagnostic, etalonnage, rapport, remplacement, boitiers, importation
@@ -88,7 +89,8 @@ struct OptionsLancement {
     var ecran = Ecran.accueil
     var etat: EtatBoitier?
     var theme: ColorScheme?
-    var scenario = Simulateur.Scenario.normal
+    var scenario: Simulateur.Scenario?
+    var base = "volta"
 
     init(_ arguments: [String] = ProcessInfo.processInfo.arguments) {
         func valeur(_ nom: String) -> String? {
@@ -99,7 +101,8 @@ struct OptionsLancement {
         ecran = valeur("ecran").flatMap(Ecran.init) ?? .accueil
         etat = valeur("etat").flatMap(EtatBoitier.init)
         theme = ["clair": .light, "sombre": .dark][valeur("apparence") ?? ""]
-        scenario = valeur("scenario").flatMap(Simulateur.Scenario.init) ?? .normal
+        scenario = valeur("scenario").flatMap(Simulateur.Scenario.init)
+        base = valeur("base") ?? base
     }
 }
 

@@ -34,18 +34,15 @@ extension EtatBoitier {
 
 /// Recherche et choix du boîtier, une seule fois.
 struct ChoixBoitierVue: View {
-    @Environment(Appli.self) private var appli
     @Environment(Liaison.self) private var liaison
     @Environment(\.dismiss) private var fermer
-
-    private var trouves: [BoitierTrouve] { appli.demo ? [BoitierTrouve(id: UUID(), nom: "IOS-Vlink", signal: -58)] : liaison.trouves }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: F.m) {
-                    Radar(actif: liaison.etat == .recherche || appli.demo).frame(height: F.graphe)
-                    if trouves.isEmpty {
+                    Radar(actif: liaison.etat == .recherche || !liaison.trouves.isEmpty).frame(height: F.graphe)
+                    if liaison.trouves.isEmpty {
                         switch liaison.etat {
                         case .recherche: Text("Approche-toi de la voiture").foregroundStyle(Color(Palette.texteDoux))
                         case .bluetoothCoupe: Text("Active le Bluetooth").font(.headline)
@@ -55,9 +52,9 @@ struct ChoixBoitierVue: View {
                             Button("Réessayer", action: liaison.chercher).buttonStyle(BoutonPlein())
                         }
                     }
-                    ForEach(trouves) { b in
+                    ForEach(liaison.trouves) { b in
                         Button {
-                            if !appli.demo { liaison.choisir(b) }
+                            liaison.choisir(b)
                             fermer()
                         } label: {
                             HStack {
@@ -78,8 +75,8 @@ struct ChoixBoitierVue: View {
             .ecran("Boîtier")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fermer() } } }
         }
-        .onAppear { if !appli.demo { liaison.chercher() } }
-        .onDisappear { if !appli.demo { liaison.arreterRecherche() } }
+        .onAppear { liaison.chercher() }
+        .onDisappear { liaison.arreterRecherche() }
     }
 }
 

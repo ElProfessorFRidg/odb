@@ -20,7 +20,7 @@ DEPOT = os.environ.get("GITHUB_REPOSITORY", "ElProfessorFRidg/odb")
 BRUT = f"https://raw.githubusercontent.com/{DEPOT}/altstore-source"
 TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
 # Les écrans montrés dans la source, dans cet ordre. Les autres captures servent à vérifier l'interface.
-VITRINE = ["accueil-clair", "detail12V-faible-clair", "detailPack-clair", "historique-sombre", "accueil-sombre"]
+VITRINE = ["accueil-sombre", "detail12V-sombre", "detailPack-sombre", "direct-sombre", "accueil-clair"]
 RACINE = Path(__file__).resolve().parent.parent
 
 

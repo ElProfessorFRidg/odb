@@ -29,10 +29,11 @@ final class Liaison {
     init(_ magasin: Magasin) {
         self.magasin = magasin
         journal = magasin.base.lire("journal") ?? Journal()
-        guard !magasin.demo else {
+        guard !magasin.demo, magasin.options.scenario == nil else {
             vgate = nil
-            etat = magasin.options.etat ?? .connecte
-            nom = "IOS-Vlink"
+            let connu: BoitierConnu? = magasin.base.lire("boitier")
+            nom = magasin.demo ? "IOS-Vlink" : connu?.nom
+            etat = magasin.options.etat ?? (nom == nil ? .aucun : .connecte)
             if magasin.options.demo == .partielle { manquantes = [.sante, .temperature] }
             if etat == .lecture { progression = 0.6 }
             return
@@ -68,8 +69,11 @@ final class Liaison {
     // MARK: Actions
 
     func chercher() {
-        guard let vgate else { return }
         trouves = []
+        guard let vgate else {
+            trouves = [BoitierTrouve(id: UUID(), nom: "IOS-Vlink", signal: -58)]
+            return
+        }
         etat = .recherche
         vgate.demarrer(magasin.base.lire("boitier"))
         vgate.chercher()
@@ -92,7 +96,12 @@ final class Liaison {
         recherche?.cancel()
         recherche = nil
         nom = b.nom
-        vgate?.choisir(b)
+        guard let vgate else {
+            try? magasin.base.ecrire("boitier", BoitierConnu(id: b.id, nom: b.nom))
+            lancer(manuel: true)
+            return
+        }
+        vgate.choisir(b)
         retenir()
         essayer()
     }
@@ -107,8 +116,8 @@ final class Liaison {
     /// Le bouton « relever ».
     func relever() {
         guard !occupe else { return }
-        if magasin.demo { lancer(manuel: true); return }
-        guard nom != nil, let vgate else { return }
+        guard nom != nil else { return }
+        guard let vgate else { lancer(manuel: true); return }
         if vgate.estConnecte { lancer(manuel: true) } else { essayer() }
     }
 
@@ -182,7 +191,7 @@ final class Liaison {
                 vgate.liberer(reprise: 15 * 60)
             }
         } else {
-            let b = Simulateur(directOuvert ? .conduite : magasin.options.scenario, delai: .milliseconds(directOuvert ? 13 : 34))
+            let b = Simulateur(directOuvert ? .conduite : magasin.options.scenario ?? .normal, delai: .milliseconds(directOuvert ? 13 : 34))
             try? await b.connecter()
             await boucle(b, manuel: manuel)
             if !directOuvert { for c in await b.recues { journal.noter("→ \(c)") } }

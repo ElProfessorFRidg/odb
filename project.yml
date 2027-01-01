@@ -52,8 +52,21 @@ targets:
         PRODUCT_NAME: Volta208
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: YES
+  TestsInterface:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [App/Tests]
+    dependencies:
+      - target: Volta208
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.elprofessorfridg.volta208.tests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Volta208:
     build:
       targets:
         Volta208: all
+        TestsInterface: [test]
+    test:
+      targets: [TestsInterface]

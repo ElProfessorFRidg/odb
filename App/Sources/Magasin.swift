@@ -27,7 +27,7 @@ final class Magasin {
         self.options = options
         self.demo = demo
         do {
-            base = try demo ? Base() : Base(Self.chemin())
+            base = try demo ? Base() : Base(Self.chemin(options.base))
         } catch {
             erreurBase = "\(error)"
             base = try! Base()
@@ -50,11 +50,11 @@ final class Magasin {
     }
 
     /// Lisible en arrière-plan après le premier déverrouillage, comme le demande la reconnexion Bluetooth.
-    private static func chemin() throws -> String {
+    private static func chemin(_ nom: String) throws -> String {
         let d = URL.applicationSupportDirectory.appending(path: "Volta", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true,
                                                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-        return d.appending(path: "volta.sqlite").path(percentEncoded: false)
+        return d.appending(path: "\(nom).sqlite").path(percentEncoded: false)
     }
 
     private func garder(_ cle: String, _ v: some Encodable) { try? base.ecrire(cle, v) }

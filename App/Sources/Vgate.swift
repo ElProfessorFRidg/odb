@@ -26,6 +26,8 @@ final class Vgate: NSObject, Boitier {
     private static let serviceConnu = CBUUID(string: "E7810A71-73AE-499D-8C15-FAA9AEF0C3F2")
     private static let canalConnu = CBUUID(string: "BEF8D6C9-9C21-4C9E-B632-BD58C1009F9F")
     private static let servicesStandard = ["1800", "1801", "180A", "180F"].map(CBUUID.init(string:))
+    /// Le nom sous lequel iOS retrouve ce gestionnaire quand il relance l'app.
+    private static let restauration = "volta208.central"
     private static let nomsConnus = ["vlink", "vgate", "obd", "icar", "elm", "v-link"]
 
     var surRadio: (Radio) -> Void = { _ in }
@@ -64,7 +66,7 @@ final class Vgate: NSObject, Boitier {
     func demarrer(_ b: BoitierConnu?) {
         connu = b
         guard central == nil else { return }
-        central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionRestoreIdentifierKey: "volta208.central"])
+        central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionRestoreIdentifierKey: Self.restauration])
     }
 
     // MARK: Recherche et liaison

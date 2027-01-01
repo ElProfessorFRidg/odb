@@ -1,0 +1,127 @@
+import XCTest
+
+/// Le parcours entier sur un iPhone simulé, avec le faux boîtier et une vraie base sur disque.
+/// `outils/captures.sh` lance `test1`, installe une version plus récente par-dessus, puis lance `test2`.
+final class ParcoursTests: XCTestCase {
+    private let attente = 13.0
+
+    override func setUp() { continueAfterFailure = false }
+
+    @MainActor private func lancer(_ arguments: String...) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(fr-FR)", "-AppleLocale", "fr_FR", "-base", "parcours"] + arguments
+        app.launch()
+        return app
+    }
+
+    @MainActor private func photo(_ nom: String) {
+        let p = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        (p.name, p.lifetime) = (nom, .keepAlways)
+        add(p)
+    }
+
+    @MainActor private func accueil12V(_ app: XCUIApplication, _ texte: String) -> XCUIElement {
+        app.buttons.matching(identifier: "carte12V").matching(NSPredicate(format: "label CONTAINS %@", texte)).firstMatch
+    }
+
+    @MainActor func test1Parcours() throws {
+        let app = lancer("-scenario", "batterieFaible")
+
+        // Aucune donnée, puis recherche et choix du boîtier.
+        XCTAssertTrue(accueil12V(app, "aucune mesure").waitForExistence(timeout: attente))
+        photo("parcours-1-vide")
+        app.buttons["Connecter mon boîtier"].tap()
+        let boitier = app.buttons.matching(NSPredicate(format: "label CONTAINS 'IOS-Vlink'")).firstMatch
+        XCTAssertTrue(boitier.waitForExistence(timeout: attente))
+        boitier.tap()
+
+        // Le relevé part seul. iOS demande alors l'accord pour les notifications.
+        let accord = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Autoriser"]
+        if accord.waitForExistence(timeout: attente) { accord.tap() }
+        XCTAssertTrue(accueil12V(app, "12,1 volts").waitForExistence(timeout: attente))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Grosse batterie, charge 72'")).firstMatch.exists)
+        photo("parcours-2-releve")
+
+        // Confirmée au repos, la tension basse déclenche une alerte.
+        app.buttons["Oui"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["alerte"].waitForExistence(timeout: attente))
+        photo("parcours-3-alerte")
+
+        // La courbe.
+        app.buttons["carte12V"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["courbe"].waitForExistence(timeout: attente))
+        photo("parcours-4-courbe")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // Une saisie au clavier.
+        app.buttons["Saisir une tension"].tap()
+        let champ = app.textFields["tension"]
+        XCTAssertTrue(champ.waitForExistence(timeout: attente))
+        champ.tap()
+        champ.typeText("12,55")
+        photo("parcours-5-clavier")
+        app.buttons["Éteinte depuis 2 h"].tap()
+        app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(accueil12V(app, "12,55 volts").waitForExistence(timeout: attente))
+
+        // Suppression annulée dans l'historique.
+        app.tabBars.buttons["Historique"].tap()
+        let ligne = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Saisie' AND label CONTAINS '12,55'")).firstMatch
+        XCTAssertTrue(ligne.waitForExistence(timeout: attente))
+        for _ in 0..<3 where !ligne.isHittable { app.swipeUp() }
+        ligne.swipeLeft()
+        app.buttons["Supprimer"].tap()
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: attente))
+        XCTAssertFalse(ligne.exists)
+        app.buttons["Annuler"].tap()
+        XCTAssertTrue(ligne.waitForExistence(timeout: attente))
+
+        // L'export ouvre l'enregistrement dans Fichiers.
+        app.tabBars.buttons["Réglages"].tap()
+        let exporter = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Exporter en CSV'")).firstMatch
+        for _ in 0..<3 where !exporter.isHittable { app.swipeUp() }
+        exporter.tap()
+        let enregistrer = app.buttons.matching(NSPredicate(format: "label IN {'Enregistrer', 'Déplacer', 'Exporter', 'Save'}")).firstMatch
+        XCTAssertTrue(enregistrer.waitForExistence(timeout: 34))
+        photo("parcours-6-export")
+        enregistrer.tap()
+        XCTAssertTrue(enregistrer.waitForNonExistence(timeout: attente))
+        XCTAssertFalse(app.alerts.firstMatch.exists, "L'export a échoué")
+
+        // Fermée puis rouverte, l'app retrouve tout.
+        app.terminate()
+        verifierDonnees(lancer("-scenario", "batterieFaible"))
+    }
+
+    /// Lancé après l'installation d'une version plus récente.
+    @MainActor func test2MiseAJour() throws {
+        let app = lancer("-scenario", "batterieFaible")
+        verifierDonnees(app)
+        app.tabBars.buttons["Réglages"].tap()
+        for _ in 0..<5 { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '(999)'")).firstMatch.waitForExistence(timeout: attente), "La nouvelle version n'est pas installée")
+        photo("parcours-7-mise-a-jour")
+    }
+
+    @MainActor private func verifierDonnees(_ app: XCUIApplication) {
+        XCTAssertTrue(accueil12V(app, "12,55 volts").waitForExistence(timeout: attente))
+        XCTAssertTrue(app.descendants(matching: .any)["alerte"].exists)
+        XCTAssertFalse(app.buttons["Connecter mon boîtier"].exists, "Le boîtier choisi est oublié")
+    }
+
+    /// Contrastes, zones de touche, noms VoiceOver : l'audit d'Apple sur chaque écran.
+    @MainActor func test3Accessibilite() throws {
+        continueAfterFailure = true
+        for theme in ["sombre", "clair"] {
+            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage"] {
+                let app = lancer("-demo", "faible", "-ecran", ecran, "-apparence", theme)
+                XCTAssertTrue(app.wait(for: .runningForeground, timeout: attente))
+                sleep(1)
+                try app.performAccessibilityAudit(for: [.contrast, .hitRegion, .sufficientElementDescription, .trait]) { p in
+                    print("AUDIT \(ecran) \(theme) | \(p.compactDescription) | \(p.element?.label ?? "") | \(p.element?.frame ?? .zero)")
+                    return true
+                }
+            }
+        }
+    }
+}
