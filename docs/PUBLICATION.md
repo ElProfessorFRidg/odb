@@ -1,7 +1,7 @@
 # Publier une version
 
 1. Ajoute un titre `## 1.2.3` ou `## 1.2.3-beta.1` dans `NOUVEAUTES.md`, avec les nouveautés.
-2. Pousse le tag `v1.2.3` ou `v1.2.3-beta.1`.
+2. Pousse le tag `v1.2.3` ou `v1.2.3-beta.1`, ou crée une release avec ce tag depuis le site de GitHub : le build la complète avec l'IPA.
 
 `build.yml` teste, compile une fois, publie la release, puis `source.yml` réécrit la branche `altstore-source` à partir de toutes les releases. Ne modifie jamais cette branche à la main.
 

@@ -19,6 +19,8 @@ BUNDLE_ID = "com.elprofessorfridg.volta208"
 DEPOT = os.environ.get("GITHUB_REPOSITORY", "ElProfessorFRidg/odb")
 BRUT = f"https://raw.githubusercontent.com/{DEPOT}/altstore-source"
 TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
+# Les écrans montrés dans la source, dans cet ordre. Les autres captures servent à vérifier l'interface.
+VITRINE = ["accueil-clair", "detail12V-faible-clair", "detailPack-clair", "historique-sombre", "accueil-sombre"]
 RACINE = Path(__file__).resolve().parent.parent
 
 
@@ -121,7 +123,7 @@ def ecrire(releases, dossier, lire_infos):
             "minOSVersion": i["minOSVersion"],
         }})
     versions.sort(key=lambda v: int(v["entree"]["buildVersion"]), reverse=True)
-    captures = sorted(p.name for p in (dossier / "captures").glob("*.png"))
+    captures = [f"{n}.png" for n in VITRINE if (dossier / "captures" / f"{n}.png").exists()]
     ecrits = []
     for nom, beta, liste in (("source.json", False, [v for v in versions if not v["beta"]]),
                              ("source-beta.json", True, versions)):

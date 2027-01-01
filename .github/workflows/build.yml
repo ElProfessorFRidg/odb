@@ -99,10 +99,16 @@ jobs:
         run: |
           python3 outils/source_altstore.py verifier "$GITHUB_REF_NAME" build/Volta208.ipa build/infos.json
           python3 outils/source_altstore.py notes "$GITHUB_REF_NAME" > notes.md
-          OPTIONS=(--latest)
+          OPTIONS=(--prerelease=false --latest)
           [[ "$GITHUB_REF_NAME" == *-beta.* ]] && OPTIONS=(--prerelease --latest=false)
-          gh release create "$GITHUB_REF_NAME" build/Volta208.ipa build/infos.json \
-            --verify-tag --title "Volta 208 ${GITHUB_REF_NAME#v}" --notes-file notes.md "${OPTIONS[@]}"
+          OPTIONS+=(--verify-tag --title "Volta 208 ${GITHUB_REF_NAME#v}" --notes-file notes.md)
+          # Un tag créé depuis le site de GitHub arrive avec sa release : on la complète.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" build/Volta208.ipa build/infos.json
+            gh release edit "$GITHUB_REF_NAME" "${OPTIONS[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" build/Volta208.ipa build/infos.json "${OPTIONS[@]}"
+          fi
 
   source:
     needs: release

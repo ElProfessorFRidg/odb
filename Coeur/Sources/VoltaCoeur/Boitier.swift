@@ -25,9 +25,9 @@ public struct Lecteur: Sendable {
     public var profil: Profil
     public init(profil: Profil = .e208) { self.profil = profil }
 
-    /// Lit d'abord la tension du boîtier, avant tout échange avec la voiture. Si la voiture est éteinte,
-    /// s'arrête là pour ne pas la garder éveillée. Une lecture partielle garde ce qui a été lu.
-    public func relever(_ b: some Boitier, voitureAllumee: Bool, contexte: Contexte? = nil, maintenant: Date = Date(),
+    /// Lit d'abord la tension du boîtier, avant tout échange avec la voiture. En automatique (`complet` absent),
+    /// une tension sans recharge veut dire voiture éteinte : on s'arrête là pour ne pas la garder éveillée. Une lecture partielle garde ce qui a été lu.
+    public func relever(_ b: some Boitier, complet: Bool? = nil, seuils: Seuils = Seuils(), contexte: Contexte? = nil, maintenant: Date = Date(),
                         progression: @Sendable (Double) async -> Void = { _ in }) async throws -> Releve {
         var r = Releve()
         let id = UUID()
@@ -37,8 +37,9 @@ public struct Lecteur: Sendable {
         }
 
         let brute = try await b.envoyer(.tension)
-        garder(.tension12V, try ReponseELM.tension(brute), brute)
-        guard voitureAllumee else { return r }
+        let tension = try ReponseELM.tension(brute)
+        garder(.tension12V, tension, brute)
+        guard complet ?? (tension > seuils.enCharge) else { return r }
 
         for c in CommandeELM.demarrage { _ = try await b.envoyer(c) }
         var faites = 0.0

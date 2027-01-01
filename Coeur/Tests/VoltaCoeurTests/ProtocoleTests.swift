@@ -19,7 +19,7 @@ struct ListeBlancheTests {
     @Test func toutCeQuePartVersLaVoitureEstPermis() async throws {
         let s = Simulateur()
         try await s.connecter()
-        _ = try await Lecteur().relever(s, voitureAllumee: true)
+        _ = try await Lecteur().relever(s, complet: true)
         let recues = await s.recues
         #expect(recues.first == "ATRV")
         #expect(recues.allSatisfy { CommandeELM($0) != nil })
@@ -68,10 +68,10 @@ struct ReponseTests {
 }
 
 struct LecteurTests {
-    func releve(_ s: Simulateur.Scenario, allumee: Bool = true) async throws -> (Releve, [String]) {
+    func releve(_ s: Simulateur.Scenario, complet: Bool? = true) async throws -> (Releve, [String]) {
         let b = Simulateur(s)
         try await b.connecter()
-        return (try await Lecteur().relever(b, voitureAllumee: allumee), await b.recues)
+        return (try await Lecteur().relever(b, complet: complet), await b.recues)
     }
 
     @Test(arguments: [Simulateur.Scenario.normal, .reponseCoupee]) func complet(_ s: Simulateur.Scenario) async throws {
@@ -88,7 +88,7 @@ struct LecteurTests {
     }
 
     @Test func voitureEteinte() async throws {
-        let (r, recues) = try await releve(.batterieFaible, allumee: false)
+        let (r, recues) = try await releve(.batterieFaible, complet: nil)
         #expect(recues == ["ATRV"])
         #expect(r.mesures.map(\.valeur) == [12.1])
     }
