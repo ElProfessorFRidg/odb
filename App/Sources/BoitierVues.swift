@@ -106,7 +106,7 @@ struct DirectVue: View {
     @Environment(Liaison.self) private var liaison
     @Environment(\.dismiss) private var fermer
 
-    private var puissance: Double? { liaison.puissances.last }
+    private var puissance: Double? { liaison.direct.isEmpty ? nil : liaison.puissances.last }
 
     var body: some View {
         NavigationStack {

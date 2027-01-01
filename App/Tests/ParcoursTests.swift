@@ -1,14 +1,14 @@
 import XCTest
 
 /// Le parcours entier sur un iPhone simulé, avec le faux boîtier et une vraie base sur disque.
-/// `outils/captures.sh` lance `test1`, installe une version plus récente par-dessus, puis lance `test2`.
+/// `outils/captures.sh tests` lance `test1`, installe une version plus récente par-dessus, puis lance `test2`.
 final class ParcoursTests: XCTestCase {
     private let attente = 13.0
 
     override func setUp() { continueAfterFailure = false }
 
     override func tearDown() async throws {
-        guard let t = testRun, !t.hasSucceeded else { return }
+        guard let t = testRun, t.totalFailureCount > 0 else { return }
         await photo("echec-\(name.split(separator: " ").last?.dropLast() ?? "")")
     }
 
@@ -76,6 +76,7 @@ final class ParcoursTests: XCTestCase {
         for _ in 0..<3 where !ligne.isHittable { app.swipeUp() }
         ligne.swipeLeft()
         app.buttons["Supprimer"].tap()
+        photo("parcours-6-suppression")
         XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: attente))
         XCTAssertFalse(ligne.exists)
         app.buttons["Annuler"].tap()
@@ -88,7 +89,7 @@ final class ParcoursTests: XCTestCase {
         exporter.tap()
         let enregistrer = app.buttons.matching(NSPredicate(format: "label IN {'Enregistrer', 'Déplacer', 'Exporter', 'Save'}")).firstMatch
         XCTAssertTrue(enregistrer.waitForExistence(timeout: 34))
-        photo("parcours-6-export")
+        photo("parcours-7-export")
         enregistrer.tap()
         XCTAssertTrue(enregistrer.waitForNonExistence(timeout: attente))
         XCTAssertFalse(app.alerts.firstMatch.exists, "L'export a échoué")
@@ -105,7 +106,7 @@ final class ParcoursTests: XCTestCase {
         app.tabBars.buttons["Réglages"].tap()
         for _ in 0..<5 { app.swipeUp() }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '(999)'")).firstMatch.waitForExistence(timeout: attente), "La nouvelle version n'est pas installée")
-        photo("parcours-7-mise-a-jour")
+        photo("parcours-8-mise-a-jour")
     }
 
     @MainActor private func verifierDonnees(_ app: XCUIApplication) {
@@ -123,8 +124,12 @@ final class ParcoursTests: XCTestCase {
                 XCTAssertTrue(app.wait(for: .runningForeground, timeout: attente))
                 sleep(1)
                 try app.performAccessibilityAudit(for: [.contrast, .hitRegion, .sufficientElementDescription, .trait]) { p in
-                    print("AUDIT \(ecran) \(theme) | \(p.compactDescription) | \(p.element?.label ?? "") | \(p.element?.frame ?? .zero)")
-                    return true
+                    guard let e = p.element else { return true }
+                    // Sont écartés : ce que la barre du bas recouvre avant de défiler, les boutons désactivés, et les segments
+                    // de courbe que Swift Charts crée pour VoiceOver.
+                    if e.frame.maxY > 743 || !e.isEnabled || (p.auditType == .hitRegion && e.elementType == .other) { return true }
+                    print("AUDIT \(ecran) \(theme) | \(p.compactDescription) | \(e.label) | \(e.elementType.rawValue) | \(e.frame)")
+                    return false
                 }
             }
         }

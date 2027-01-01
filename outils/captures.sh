@@ -1,8 +1,9 @@
 #!/bin/bash
-# Sur un iPhone 15 simulé : le parcours complet, puis une capture par écran et par état.
+# Sur un iPhone 15 simulé. `captures` : une image par écran et par état. `tests` : parcours complet, mise à jour, accessibilité.
 set -euo pipefail
 ID=com.elprofessorfridg.volta208
 S=build/captures
+PARTIE=${1:?captures ou tests}
 P=build/sim/Build/Products
 APP=$P/Debug-iphonesimulator/Volta208.app
 mkdir -p "$S"
@@ -10,20 +11,18 @@ etape() { echo "[$SECONDS s] $*"; }
 
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 T=$(xcrun simctl create "Volta iPhone 15" com.apple.CoreSimulator.SimDeviceType.iPhone-15)
-# En français dès le premier démarrage, qui dure plusieurs minutes : il se fait pendant la compilation.
+# En français dès le premier démarrage, qui dure plusieurs minutes.
 PREFS=~/Library/Developer/CoreSimulator/Devices/$T/data/Library/Preferences
 mkdir -p "$PREFS"
 plutil -create xml1 "$PREFS/.GlobalPreferences.plist"
 plutil -insert AppleLanguages -json '["fr-FR"]' "$PREFS/.GlobalPreferences.plist"
 plutil -insert AppleLocale -string fr_FR "$PREFS/.GlobalPreferences.plist"
-xcrun simctl bootstatus "$T" -b > /dev/null &
-DEMARRAGE=$!
 
 xcodebuild build-for-testing -project Volta208.xcodeproj -scheme Volta208 -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
   COMPILER_INDEX_STORE_ENABLE=NO > build/xcodebuild.log 2>&1 || { grep -E "error:" build/xcodebuild.log | sort -u | head -60; exit 1; }
 etape "compilé"
-wait $DEMARRAGE
+xcrun simctl bootstatus "$T" -b > /dev/null
 xcrun simctl status_bar "$T" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 etape "iPhone démarré"
 
@@ -31,7 +30,12 @@ capture() { # nom, puis arguments de l'app
   local nom=$1; shift
   xcrun simctl launch --terminate-running-process "$T" $ID -AppleLanguages "(fr-FR)" -AppleLocale fr_FR "$@" > /dev/null
   sleep "${ATTENTE:-2.5}"
-  xcrun simctl io "$T" screenshot "$S/$nom.png" > /dev/null 2>&1
+  # Un écran encore vide pèse très peu : on attend que l'app soit dessinée.
+  for _ in 1 2 3 4 5; do
+    xcrun simctl io "$T" screenshot "$S/$nom.png" > /dev/null 2>&1
+    [ "$(stat -f %z "$S/$nom.png")" -gt 90000 ] && break
+    sleep 2
+  done
   [[ "$(xcrun simctl spawn "$T" launchctl list)" == *"$ID"* ]] || { echo "L'app s'est fermée sur $nom"; exit 1; }
 }
 
@@ -74,7 +78,7 @@ P
   return $R
 }
 
-captures
+if [ "$PARTIE" = captures ]; then captures; exit 0; fi
 ECHEC=0
 teste test1Parcours || ECHEC=1
 # Une version plus récente s'installe par-dessus : les données doivent rester.

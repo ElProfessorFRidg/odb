@@ -46,7 +46,7 @@ struct HistoriqueVue: View {
         .toolbar { Button("Ajouter", systemImage: "plus") { saisie = true } }
         .sheet(item: $modifiee) { SaisieVue(mesure: $0) }
         .sheet(isPresented: $saisie) { SaisieVue() }
-        .safeAreaInset(edge: .bottom) { annulation }
+        .overlay(alignment: .bottom) { annulation }
         .task { if appli.options.ecran == .historiquePack { grandeur = .charge } }
     }
 
@@ -62,7 +62,7 @@ struct HistoriqueVue: View {
             .padding(F.s)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: m.id) {
-                try? await Task.sleep(for: .seconds(8))
+                try? await Task.sleep(for: .seconds(13))
                 if !Task.isCancelled { withAnimation { magasin.oublierSuppression() } }
             }
         }

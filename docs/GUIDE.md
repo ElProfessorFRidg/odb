@@ -38,7 +38,7 @@ Le meilleur moment pour juger la 12 V est le matin, avant d'ouvrir la voiture. I
 | Rebranche le boîtier | Il dort. Débranche-le, rebranche-le, touche Réessayer. |
 | Mets le contact | La voiture ne répond pas quand elle dort. Mets READY, puis Réessayer. |
 | Bluetooth refusé | Touche Autoriser, active Bluetooth pour Volta 208. |
-| Aucun relevé automatique | Ouvre l'app une fois. Si tu la fermes en la balayant vers le haut, iOS ne la réveille plus. |
+| Aucun relevé automatique | Ouvre l'app une fois. Après une fermeture en la balayant vers le haut, ou un Bluetooth coupé, iOS ne la réveille plus tant que tu ne l'as pas rouverte. |
 
 **Si un écran de la voiture se comporte bizarrement, débrancher le boîtier.** L'app ne fait que lire et ne touche à aucun réglage de la voiture. Ne la consulte pas en conduisant.
 

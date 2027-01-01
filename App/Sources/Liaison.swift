@@ -111,6 +111,8 @@ final class Liaison {
 
     func oublier() {
         session?.cancel()
+        essai?.cancel()
+        essai = nil
         vgate?.oublier()
         try? magasin.base.ecrire("boitier", BoitierConnu?.none)
         (nom, etat) = (nil, .aucun)
@@ -143,11 +145,13 @@ final class Liaison {
     func premierPlan(_ actif: Bool) {
         guard premierPlan != actif else { return }
         premierPlan = actif
-        guard let vgate, nom != nil else { return }
+        guard let vgate, nom != nil else {
+            if actif, directOuvert { lancer(manuel: false) }
+            return
+        }
         if actif {
             if session == nil { vgate.attendreMaintenant() }
         } else {
-            directOuvert = false
             try? magasin.base.ecrire("journal", journal)
         }
     }
@@ -167,6 +171,7 @@ final class Liaison {
 
     private func lancer(manuel: Bool) {
         guard session == nil else { return }
+        demande = manuel
         essai?.cancel()
         essai = nil
         session = Task {
@@ -177,19 +182,22 @@ final class Liaison {
                 fond = .invalid
             }
             fond = UIApplication.shared.beginBackgroundTask { finir() }
-            await conduire(manuel: manuel)
+            await conduire()
             session = nil
             try? magasin.base.ecrire("journal", journal)
+            if let r = vgate?.radio, r == .eteinte || r == .refusee { radioChangee(r) }
+            // iOS ne doit pas suspendre l'app avant que la connexion suivante soit programmée.
+            for _ in 0..<30 where vgate?.enLiberation == true { try? await Task.sleep(for: .milliseconds(100)) }
             finir()
         }
     }
 
-    private func conduire(manuel: Bool) async {
+    private func conduire() async {
         if let vgate {
             do {
                 try await vgate.connecter()
                 retenir()
-                await boucle(vgate, manuel: manuel)
+                await boucle(vgate)
             } catch {
                 // Boîtier oublié ou changé pendant la connexion.
                 guard !Task.isCancelled else { return }
@@ -199,15 +207,16 @@ final class Liaison {
         } else {
             let b = Simulateur(directOuvert ? .conduite : magasin.options.scenario ?? .normal, delai: .milliseconds(directOuvert ? 13 : 34))
             try? await b.connecter()
-            await boucle(b, manuel: manuel)
+            await boucle(b)
             if !directOuvert { for c in await b.recues { journal.noter("→ \(c)") } }
         }
     }
 
-    private func boucle(_ b: some Boitier, manuel: Bool) async {
+    private func boucle(_ b: some Boitier) async {
         let lecteur = Lecteur()
-        demande = manuel
         while !Task.isCancelled {
+            // Après une coupure radio brève, le canal est à rouvrir. Sinon, ne fait rien.
+            if let vgate { try? await vgate.connecter() }
             // Un relevé demandé à la main lit tout. Seul, l'app ne réveille pas une voiture éteinte.
             let complet: Bool? = demande ? true : nil
             demande = false
@@ -216,7 +225,7 @@ final class Liaison {
             guard let r = try? await lecteur.relever(b, complet: complet, seuils: magasin.seuils, progression: { await self.avancer($0) }),
                   let tension = r.mesures.first?.valeur else {
                 guard !Task.isCancelled else { return }
-                withAnimation(.snappy) { etat = .endormi }
+                withAnimation(.snappy) { etat = vgate?.estConnecte == false ? .horsDePortee : .endormi }
                 vgate?.liberer(reprise: 15 * 60)
                 return
             }
@@ -229,15 +238,21 @@ final class Liaison {
                 etat = partiel && r.mesures.count == 1 ? .voitureMuette : .connecte
             }
 
-            if directOuvert, await suivreEnDirect(b, lecteur) { continue }
+            // Voiture éteinte, le direct s'arrête : ses lectures garderaient la voiture éveillée.
+            if directOuvert, premierPlan, tension > magasin.seuils.enCharge {
+                if await suivreEnDirect(b, lecteur) { continue }
+                direct = [:]
+            }
             guard vgate != nil else { return }
             switch Suite.apres(tension: tension, premierPlan: premierPlan, seuils: magasin.seuils) {
             case .relireDans(let s):
                 let fin = Date().addingTimeInterval(s)
                 while Date() < fin, premierPlan, !directOuvert, !demande, vgate?.estConnecte == true { try? await Task.sleep(for: .seconds(1)) }
+                guard !Task.isCancelled else { return }
                 if vgate?.estConnecte != true { etat = .horsDePortee; return }
                 if !premierPlan { vgate?.liberer(reprise: 15 * 60); return }
             case .deconnecter(let reprise):
+                if vgate?.estConnecte != true { etat = .horsDePortee }
                 vgate?.liberer(reprise: reprise)
                 return
             }
@@ -249,7 +264,7 @@ final class Liaison {
         let fin = Date().addingTimeInterval(60)
         do {
             try await lecteur.preparerDirect(b)
-            while directOuvert, !Task.isCancelled {
+            while directOuvert, premierPlan, !Task.isCancelled {
                 let v = try await lecteur.lireDirect(b)
                 withAnimation(.smooth) {
                     direct = v

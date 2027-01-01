@@ -155,10 +155,8 @@ private struct Carte12V: View {
                     }
                     .frame(height: 199)
                 }
-                if courbe {
-                    MiniCourbe(points: magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) }))
-                        .frame(height: F.l)
-                }
+                let jours = magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) })
+                if courbe, jours.count > 1 { MiniCourbe(points: jours).frame(height: F.l) }
             }
             .foregroundStyle(Color(Palette.texte))
             .carte()

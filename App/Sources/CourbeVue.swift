@@ -121,7 +121,8 @@ struct CourbeVue: View {
         .chartXSelection(value: $choix)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: taille > .xLarge ? 2 : 4)) { _ in
-                AxisValueLabel(format: periode == .an || periode == .tout ? .dateTime.month(.abbreviated) : .dateTime.day().month(.abbreviated))
+                AxisValueLabel(format: periode == .an || periode == .tout ? .dateTime.month(.abbreviated)
+                    : taille > .xLarge ? .dateTime.day().month(.defaultDigits) : .dateTime.day().month(.abbreviated))
                     .foregroundStyle(Color(Palette.texteDoux))
             }
         }

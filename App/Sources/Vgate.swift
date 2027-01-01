@@ -91,7 +91,7 @@ final class Vgate: NSObject, Boitier {
 
     func oublier() {
         if let appareil { central?.cancelPeripheralConnection(appareil) }
-        (appareil, connu, ecriture, lecture) = (nil, nil, nil, nil)
+        (appareil, aRestaurer, connu, ecriture, lecture) = (nil, nil, nil, nil, nil)
         echouer(.deconnecte)
     }
 
@@ -103,17 +103,21 @@ final class Vgate: NSObject, Boitier {
         appareil = p
         p.delegate = self
         if p.state == .connected { surConnexion(); return }
-        central.connect(p, options: delai > 0 ? [CBConnectPeripheralOptionStartDelayKey: NSNumber(value: delai)] : nil)
+        // Un entier : iOS refuse la connexion si le délai est un nombre à virgule.
+        central.connect(p, options: delai > 0 ? [CBConnectPeripheralOptionStartDelayKey: NSNumber(value: Int(delai.rounded(.up)))] : nil)
     }
 
     /// Remplace une connexion différée par une connexion immédiate.
     func attendreMaintenant() {
+        reprise = nil
         guard let central, central.state == .poweredOn else { return }
         if let appareil, appareil.state == .connecting { central.cancelPeripheralConnection(appareil) }
         attendre()
     }
 
     private var reprise: TimeInterval?
+    /// La déconnexion demandée n'est pas encore faite, donc la connexion suivante pas encore programmée.
+    var enLiberation: Bool { reprise != nil }
     func liberer(reprise: TimeInterval) {
         // Hors connexion, une demande est déjà en attente : l'annuler empêcherait de retrouver le boîtier.
         guard let appareil, let central, appareil.state == .connected else { return }
@@ -133,14 +137,14 @@ final class Vgate: NSObject, Boitier {
             (ecriture, lecture) = (e, l)
             do {
                 if !l.isNotifying { try await attendreReponse(5) { self.abonnement = $0; appareil.setNotifyValue(true, for: l) } }
-                // Le canal déjà validé n'a pas besoin d'un nouvel essai : la première commande sera ATRV.
                 if connu?.ecriture == e.uuid.uuidString, connu?.lecture == l.uuid.uuidString { return }
-                let r = try await envoyer(.identite)
-                if r.uppercased().contains("ELM") || r.uppercased().contains("OBD") {
-                    connu?.ecriture = e.uuid.uuidString
-                    connu?.lecture = l.uuid.uuidString
-                    return
-                }
+                // ATRV reste la première commande de chaque connexion, même pour trouver le bon canal.
+                _ = try ReponseELM.tension(try await envoyer(.tension))
+                connu?.ecriture = e.uuid.uuidString
+                connu?.lecture = l.uuid.uuidString
+                // Le modèle du boîtier, pour le diagnostic.
+                _ = try? await envoyer(.identite)
+                return
             } catch ErreurELM.deconnecte { throw ErreurELM.deconnecte } catch { continue }
         }
         (ecriture, lecture) = (nil, nil)
@@ -226,7 +230,8 @@ extension Vgate: @preconcurrency CBCentralManagerDelegate {
             echouer(.deconnecte)
             return
         }
-        if enRecherche { chercher() } else { attendre() }
+        attendre()
+        if enRecherche { chercher() }
     }
 
     func centralManager(_ c: CBCentralManager, willRestoreState d: [String: Any]) {
@@ -241,7 +246,18 @@ extension Vgate: @preconcurrency CBCentralManagerDelegate {
     }
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) { surConnexion() }
-    func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { perdu() }
+    func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        guard p === appareil else { return }
+        noter("Connexion refusée : \(error?.localizedDescription ?? "")")
+        echouer(.deconnecte)
+        surDeconnexion(false)
+        reprise = nil
+        // Une pause : un échec immédiat ne doit pas tourner en boucle.
+        Task {
+            try? await Task.sleep(for: .seconds(13))
+            if p === appareil, p.state == .disconnected { attendre() }
+        }
+    }
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         guard p === appareil else { return }
         perdu()
@@ -267,7 +283,8 @@ extension Vgate: @preconcurrency CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
-        guard let d = c.value, let r = tampon.ajouter(String(decoding: d, as: UTF8.self)) else { return }
+        // Un canal essayé avant peut encore parler.
+        guard c.uuid == lecture?.uuid, let d = c.value, let r = tampon.ajouter(String(decoding: d, as: UTF8.self)) else { return }
         reponse?.resume(returning: r)
         reponse = nil
     }

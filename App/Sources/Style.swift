@@ -356,7 +356,7 @@ struct Ligne<Fin: View>: View {
     var body: some View {
         HStack(spacing: F.s) {
             Image(systemName: icone).foregroundStyle(Color(couleur)).frame(minWidth: F.m).accessibilityHidden(true)
-            Text(nom).fontWeight(.medium)
+            Text(nom).fontWeight(.medium).minimumScaleFactor(0.7)
             Spacer(minLength: F.xs)
             fin
         }
@@ -373,7 +373,7 @@ struct LigneValeur: View {
     let valeur: String
     var body: some View {
         HStack(spacing: F.xs) {
-            Text(valeur).monospacedDigit().multilineTextAlignment(.trailing)
+            Text(valeur).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).accessibilityHidden(true)
         }
         .foregroundStyle(Color(Palette.texteDoux))
@@ -392,8 +392,16 @@ struct Reglage: View {
     var body: some View {
         let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: F.xs))
         d {
-            Ligne(icone: icone, nom: nom, couleur: couleur) { Text(valeur).fontWeight(.bold).monospacedDigit().contentTransition(.numericText()) }
-            HStack(spacing: F.xs) { bouton("minus", -1); bouton("plus", 1) }
+            HStack(spacing: F.xs) {
+                Image(systemName: icone).foregroundStyle(Color(couleur)).frame(minWidth: F.m + F.xxs)
+                Text(nom).fontWeight(.medium)
+                Spacer(minLength: F.xxs)
+                Text(valeur).fontWeight(.bold).monospacedDigit().contentTransition(.numericText())
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(minHeight: F.xl)
+            HStack(spacing: F.xxs) { bouton("minus", -1); bouton("plus", 1) }
         }
         .padding(.vertical, F.xxs)
         .accessibilityElement(children: .ignore)

@@ -56,11 +56,17 @@ final class Appli {
     var magasin: Magasin { actif.0 }
     var liaison: Liaison { actif.1 }
 
-    func basculerDemo() { essai = demo ? nil : Self.creer(options, demo: true) }
+    func basculerDemo() {
+        essai = demo ? nil : Self.creer(options, demo: true)
+        liaison.premierPlan(auPremierPlan)
+    }
 
     private var horloge: Task<Void, Never>?
+    private var auPremierPlan = false
     func premierPlan(_ oui: Bool) {
+        auPremierPlan = oui
         vrai?.1.premierPlan(oui)
+        essai?.1.premierPlan(oui)
         horloge?.cancel()
         guard oui else { return }
         horloge = Task {
