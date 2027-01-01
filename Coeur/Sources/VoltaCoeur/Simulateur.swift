@@ -3,7 +3,7 @@ import Foundation
 /// Faux boîtier : répond comme un ELM327 relié à une e-208, octet pour octet.
 public actor Simulateur: Boitier {
     public enum Scenario: String, CaseIterable, Sendable {
-        case normal, reponseCoupee, sansReponse, deconnexion, batterieFaible
+        case normal, reponseCoupee, sansReponse, deconnexion, batterieFaible, conduite
     }
 
     public nonisolated let source = Source.demo
@@ -48,13 +48,18 @@ public actor Simulateur: Boitier {
 
     private func repondre(_ t: String) throws -> String {
         if t == "ATZ" || t == "ATI" { return "ELM327 v2.3" }
-        if t == "ATRV" { return scenario == .batterieFaible ? "12.1V" : "12.6V" }
+        if t == "ATRV" { return scenario == .batterieFaible ? "12.1V" : scenario == .conduite ? "14.4V" : "12.6V" }
         if t.hasPrefix("ATSH") { calculateur = Profil.e208.calculateurs.first { t == "ATSH\($0.requete)" } }
         if t.hasPrefix("AT") { return "OK" }
 
         lectures += 1
         if scenario == .deconnexion, lectures > 4 { connecte = false; throw ErreurELM.deconnecte }
-        guard scenario != .sansReponse, let c = calculateur, let v = Self.valeurs[String(t.dropFirst(2))] else { return "NO DATA" }
+        guard scenario != .sansReponse, let c = calculateur, var v = Self.valeurs[String(t.dropFirst(2))] else { return "NO DATA" }
+        if scenario == .conduite, t == "22D816" {
+            // Une accélération puis une récupération, en boucle.
+            let n = UInt32((1200 + 62 + 96 * sin(Double(lectures) / 13)) * 64)
+            v = [24, 16, 8, 0].map { UInt8(n >> $0 & 0xFF) }
+        }
         let message = [0x62] + ReponseELM.hexa(t.dropFirst(2))! + v
         return Self.trames(message, entete: c.reponse)
     }

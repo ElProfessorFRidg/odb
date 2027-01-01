@@ -105,4 +105,21 @@ struct LecteurTests {
         #expect(r.mesures.count == 5)
         #expect(r.echecs.count == 8)
     }
+
+    @Test func suiteDuReleve() {
+        #expect(Suite.apres(tension: 14.4, premierPlan: true) == .relireDans(60))
+        #expect(Suite.apres(tension: 14.4, premierPlan: false) == .deconnecter(reprise: 900))
+        #expect(Suite.apres(tension: 12.5, premierPlan: true) == .deconnecter(reprise: 900))
+        #expect(900 <= Seuils().trouMax)
+    }
+
+    @Test func direct() async throws {
+        let b = Simulateur(.conduite)
+        try await b.connecter()
+        try await Lecteur().preparerDirect(b)
+        let a = try await Lecteur().lireDirect(b), c = try await Lecteur().lireDirect(b)
+        #expect(Set(a.keys) == Set(Lecteur.direct))
+        #expect(a[.courantPack] != c[.courantPack])
+        #expect(await b.recues.allSatisfy { CommandeELM($0) != nil })
+    }
 }

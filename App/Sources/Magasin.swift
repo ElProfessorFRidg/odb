@@ -1,37 +1,63 @@
+import Foundation
 import Observation
-import SwiftUI
 import VoltaCoeur
 
-/// L'état de l'app. Pour l'instant en mémoire, avec le simulateur ; la base locale arrive à l'étape 4.
+/// Les données de l'app et ce qui s'en déduit. Chaque changement est écrit aussitôt dans la base.
 @MainActor @Observable
 final class Magasin {
     let options: OptionsLancement
+    /// Données inventées, dans une base en mémoire : elles ne touchent jamais aux vraies.
+    let demo: Bool
+    let base: Base
+    /// La base n'a pas pu s'ouvrir. L'app marche, mais rien ne sera gardé.
+    private(set) var erreurBase: String?
+
     private(set) var mesures: [Mesure] = []
     private(set) var alertes: [Alerte] = []
-    var seuils = Seuils() { didSet { recalculer() } }
-    var carnet = Carnet() { didSet { recalculer() } }
+    var seuils = Seuils() { didSet { garder("seuils", seuils); recalculer() } }
+    var carnet = Carnet() { didSet { garder("carnet", carnet); recalculer() } }
+    var etalonnage: Etalonnage? { didSet { garder("etalonnage", etalonnage) } }
+    var rappel = Rappel() { didSet { garder("rappel", rappel); if !demo { Notifications.programmerRappel(rappel) } } }
 
     private(set) var bilan = Bilan12V()
-    /// La 12 V de la batterie actuelle, avec son état déjà calculé.
     private(set) var etats12V: [UUID: Etat12V] = [:]
-
-    private(set) var boitier: EtatBoitier
-    private(set) var progression = 0.0
-    private(set) var manquantes: [Grandeur] = []
-    private(set) var journal: [String] = []
     private(set) var supprimee: Mesure?
-    private var tache: Task<Void, Never>?
 
-    init(_ options: OptionsLancement) {
+    init(_ options: OptionsLancement, demo: Bool) {
         self.options = options
-        boitier = options.etat ?? .connecte
-        mesures = options.demo.mesures()
-        if options.demo == .partielle { manquantes = [.sante, .temperature] }
-        if options.etat == .lecture { progression = 0.6 }
-        recalculer()
-        // Le journal de la démo contient l'alerte que ce bilan aurait envoyée.
-        if let a = Alerte.pour(bilan, journal: [], seuils: seuils) { alertes = [a] }
+        self.demo = demo
+        do {
+            base = try demo ? Base() : Base(Self.chemin())
+        } catch {
+            erreurBase = "\(error)"
+            base = try! Base()
+        }
+        if demo {
+            mesures = options.demo.mesures()
+            try? base.enregistrer(mesures)
+            recalculer()
+            if let a = Alerte.pour(bilan, journal: [], seuils: seuils) { alertes = [a] }
+        } else {
+            seuils = base.lire("seuils") ?? Seuils()
+            carnet = base.lire("carnet") ?? Carnet()
+            etalonnage = base.lire("etalonnage")
+            rappel = base.lire("rappel") ?? Rappel()
+            mesures = (try? base.aAfficher()) ?? []
+            alertes = (try? base.alertes()) ?? []
+            recalculer()
+            noterSilence()
+        }
     }
+
+    /// Lisible en arrière-plan après le premier déverrouillage, comme le demande la reconnexion Bluetooth.
+    private static func chemin() throws -> String {
+        let d = URL.applicationSupportDirectory.appending(path: "Volta", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true,
+                                                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        return d.appending(path: "volta.sqlite").path(percentEncoded: false)
+    }
+
+    private func garder(_ cle: String, _ v: some Encodable) { try? base.ecrire(cle, v) }
 
     var regles: Batterie12V { Batterie12V(seuils: seuils, pose: carnet.pose) }
 
@@ -48,9 +74,20 @@ final class Magasin {
 
     /// Le dernier relevé du boîtier qui attend « à l'arrêt depuis plus de 2 h ? ».
     var aConfirmer: Mesure? {
-        guard let m = bilan.derniere, bilan.etatDerniere == .incertaine, m.contexte == nil, m.valeur < seuils.reposMax else { return nil }
+        guard let m = bilan.derniere, bilan.etatDerniere == .incertaine, m.contexte == nil, m.valeur < seuils.reposMax,
+              Date().timeIntervalSince(m.date) < 86400 else { return nil }
         return m
     }
+
+    /// « Oui » n'est proposé d'avance que si rien n'a été mesuré dans les 2 heures d'avant.
+    func arretProbable(a date: Date, sauf m: Mesure? = nil) -> Bool {
+        !mesures.contains {
+            $0.source != .manuel && $0.id != m?.id && ($0.releve == nil || $0.releve != m?.releve)
+                && $0.date <= date && date.timeIntervalSince($0.date) < seuils.dureeRepos
+        }
+    }
+
+    // MARK: Changements
 
     func confirmer(_ m: Mesure, _ c: Contexte) {
         var n = m
@@ -58,20 +95,40 @@ final class Magasin {
         enregistrer(n)
     }
 
-    /// Ajoute ou remplace une mesure, puis décide s'il faut alerter.
+    /// Ajoute ou remplace une mesure.
     func enregistrer(_ m: Mesure) {
         mesures.removeAll { $0.id == m.id }
-        ajouter([m])
+        integrer([m])
     }
 
-    private func ajouter(_ nouvelles: [Mesure]) {
+    /// Un relevé du boîtier, corrigé par l'étalonnage.
+    func ajouter(_ nouvelles: [Mesure]) { integrer(nouvelles.map { etalonnage?.appliquer($0) ?? $0 }) }
+
+    private func integrer(_ nouvelles: [Mesure]) {
+        let premiere = !demo && mesures.isEmpty
+        do { try base.enregistrer(nouvelles) } catch { erreurBase = "\(error)" }
         mesures = (mesures + nouvelles).sorted { $0.date < $1.date }
         recalculer()
-        if let a = Alerte.pour(bilan, journal: alertes, seuils: seuils) { alertes.insert(a, at: 0) }
+        var envois = [Alerte.pour(bilan, journal: alertes, seuils: seuils)].compactMap { $0 }
+        if let c = nouvelles.last(where: { $0.grandeur == .charge }), c.source != .csv {
+            envois += [Alerte.chargeBasse(c.valeur, journal: alertes, seuils: seuils)].compactMap { $0 }
+        }
+        if !envois.isEmpty {
+            alertes = envois + alertes
+            try? base.enregistrer(envois)
+        }
+        guard !demo else { return }
+        Task {
+            if premiere { await Notifications.demander() }
+            envois.forEach(Notifications.envoyer)
+            Notifications.programmerAucuneMesure(depuis: bilan.derniereAuRepos?.date, seuils: seuils)
+            if premiere { Notifications.programmerRappel(rappel) }
+        }
     }
 
     func supprimer(_ m: Mesure) {
         mesures.removeAll { $0.id == m.id }
+        try? base.supprimer(m.id)
         supprimee = m
         recalculer()
     }
@@ -79,50 +136,44 @@ final class Magasin {
     func annulerSuppression() {
         guard let m = supprimee else { return }
         supprimee = nil
+        try? base.enregistrer([m])
         mesures = (mesures + [m]).sorted { $0.date < $1.date }
         recalculer()
     }
 
     func oublierSuppression() { supprimee = nil }
 
-    var sauvegarde: Sauvegarde { Sauvegarde(mesures: mesures, alertes: alertes, seuils: seuils, carnet: carnet) }
+    /// Le rappel « aucune mesure » a été envoyé par iOS, app fermée : on l'inscrit au journal à sa vraie date.
+    private func noterSilence() {
+        guard let d = bilan.derniereAuRepos?.date.addingTimeInterval(seuils.joursInconnu), d < Date(),
+              !alertes.contains(where: { $0.type == .aucuneMesure && $0.date >= d }) else { return }
+        let a = Alerte(date: d, type: .aucuneMesure)
+        alertes = (alertes + [a]).sorted { $0.date > $1.date }
+        try? base.enregistrer([a])
+    }
+
+    // MARK: Fichiers
+
+    /// Relue dans la base : l'export contient aussi les relevés que l'app n'affiche plus un par un.
+    func sauvegarde() throws -> Sauvegarde { Sauvegarde(mesures: try base.toutes(), alertes: alertes, seuils: seuils, carnet: carnet) }
 
     /// Fusionne une sauvegarde : les mesures déjà présentes ne sont pas doublées.
-    func importer(_ s: Sauvegarde) -> Int {
-        let connues = Set(mesures.map(\.id)), vues = Set(alertes.map(\.id))
-        let nouvelles = s.mesures.filter { !connues.contains($0.id) }
-        alertes = (alertes + s.alertes.filter { !vues.contains($0.id) }).sorted { $0.date > $1.date }
+    func importer(_ s: Sauvegarde) throws -> Int {
+        let connues = Set(try base.toutes().map(\.id)), vues = Set(alertes.map(\.id))
+        let nouvelles = s.mesures.filter { !connues.contains($0.id) && (demo || $0.source != .demo) }
+        let nouvellesAlertes = s.alertes.filter { !vues.contains($0.id) }
+        try base.enregistrer(nouvelles)
+        try base.enregistrer(nouvellesAlertes)
+        alertes = (alertes + nouvellesAlertes).sorted { $0.date > $1.date }
+        mesures = try base.aAfficher()
         seuils = s.seuils
         carnet = s.carnet
-        mesures = (mesures + nouvelles).sorted { $0.date < $1.date }
-        recalculer()
         return nouvelles.count
     }
 
-    func relever() {
-        guard tache == nil else { return }
-        tache = Task {
-            await lire()
-            tache = nil
-        }
-    }
-
-    private func avancer(_ p: Double) { withAnimation(.snappy) { progression = p } }
-
-    private func lire() async {
-        boitier = .recherche
-        progression = 0
-        let b = Simulateur(.normal, delai: .milliseconds(55))
-        do {
-            try await b.connecter()
-            boitier = .lecture
-            let r = try await Lecteur().relever(b, complet: true) { await self.avancer($0) }
-            journal = await b.recues
-            manquantes = r.echecs.map(\.grandeur)
-            withAnimation(.snappy) { ajouter(r.mesures); boitier = r.mesures.count == 1 ? .voitureMuette : .connecte }
-        } catch {
-            boitier = .endormi
-        }
-        await b.deconnecter()
+    func importer(csv nouvelles: [Mesure]) throws {
+        try base.enregistrer(nouvelles)
+        mesures = try base.aAfficher()
+        recalculer()
     }
 }

@@ -3,24 +3,68 @@ import VoltaCoeur
 
 @main
 struct Volta208App: App {
-    @State private var magasin = Magasin(OptionsLancement())
-    @AppStorage("theme") private var theme = Theme.systeme
+    @UIApplicationDelegateAdaptor private var lancement: Lancement
+    @State private var appli = Appli.partagee
+    @AppStorage("theme") private var theme = Theme.sombre
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             RacineVue()
-                .environment(magasin)
+                .id(appli.demo)
+                .environment(appli)
+                .environment(appli.magasin)
+                .environment(appli.liaison)
                 .tint(Color(Palette.marque))
-                .preferredColorScheme(magasin.options.theme ?? theme.schema)
+                .fontDesign(.rounded)
+                .preferredColorScheme(appli.options.theme ?? theme.schema)
         }
+        .onChange(of: phase, initial: true) { appli.premierPlan(phase == .active) }
     }
 }
 
+/// iOS peut relancer l'app en arrière-plan quand le boîtier répond : le gestionnaire Bluetooth doit exister dès le lancement.
+final class Lancement: NSObject, UIApplicationDelegate {
+    func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        _ = Appli.partagee
+        return true
+    }
+}
+
+/// Les vraies données, et à côté une démo qui ne les touche jamais.
+@MainActor @Observable
+final class Appli {
+    static let partagee = Appli(OptionsLancement())
+
+    let options: OptionsLancement
+    private let vrai: (Magasin, Liaison)?
+    private var essai: (Magasin, Liaison)?
+
+    private init(_ o: OptionsLancement) {
+        options = o
+        vrai = o.demoImposee ? nil : Self.creer(o, demo: false)
+        if o.demoImposee { essai = Self.creer(o, demo: true) }
+    }
+
+    private static func creer(_ o: OptionsLancement, demo: Bool) -> (Magasin, Liaison) {
+        let m = Magasin(o, demo: demo)
+        return (m, Liaison(m))
+    }
+
+    var demo: Bool { essai != nil }
+    private var actif: (Magasin, Liaison) { essai ?? vrai! }
+    var magasin: Magasin { actif.0 }
+    var liaison: Liaison { actif.1 }
+
+    func basculerDemo() { essai = demo ? nil : Self.creer(options, demo: true) }
+    func premierPlan(_ oui: Bool) { vrai?.1.premierPlan(oui) }
+}
+
 enum Theme: String, CaseIterable {
-    case systeme, clair, sombre
+    case sombre, clair, systeme
     var nom: String {
         switch self {
-        case .systeme: "Système"
+        case .systeme: "Auto"
         case .clair: "Clair"
         case .sombre: "Sombre"
         }
@@ -34,62 +78,71 @@ enum Theme: String, CaseIterable {
     }
 }
 
-/// Arguments de lancement des captures : `-demo faible -ecran detail12V -etat endormi -theme sombre`.
+/// Arguments des captures et des tests : `-demo faible -ecran detail12V -etat endormi -apparence sombre`.
 struct OptionsLancement {
     enum Ecran: String {
-        case accueil, detail12V, detailPack, historique, historiquePack, mesures, saisie, alertes, reglages, seuils, diagnostic
+        case accueil, detail12V, detailPack, direct, historique, historiquePack, saisie, alertes, reglages, seuils, diagnostic, etalonnage, rapport, remplacement, boitiers, importation
     }
     var demo = Demo.bonne
+    var demoImposee = false
     var ecran = Ecran.accueil
     var etat: EtatBoitier?
     var theme: ColorScheme?
+    var scenario = Simulateur.Scenario.normal
 
     init(_ arguments: [String] = ProcessInfo.processInfo.arguments) {
         func valeur(_ nom: String) -> String? {
             guard let i = arguments.firstIndex(of: "-" + nom), i + 1 < arguments.count else { return nil }
             return arguments[i + 1]
         }
-        demo = valeur("demo").flatMap(Demo.init) ?? .bonne
+        if let d = valeur("demo").flatMap(Demo.init) { (demo, demoImposee) = (d, true) }
         ecran = valeur("ecran").flatMap(Ecran.init) ?? .accueil
         etat = valeur("etat").flatMap(EtatBoitier.init)
         theme = ["clair": .light, "sombre": .dark][valeur("apparence") ?? ""]
+        scenario = valeur("scenario").flatMap(Simulateur.Scenario.init) ?? .normal
     }
 }
 
-struct RacineVue: View {
-    @Environment(Magasin.self) private var magasin
-    @State private var onglet = 0
-    @State private var cheminAccueil: [Destination] = []
+enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage }
 
-    enum Destination: Hashable { case detail12V, detailPack, alertes }
+struct RacineVue: View {
+    @Environment(Appli.self) private var appli
+    @State private var onglet = 0
+    @State private var chemin: [Destination] = []
+    @State private var cheminReglages: [Destination] = []
 
     var body: some View {
         TabView(selection: $onglet) {
-            NavigationStack(path: $cheminAccueil) {
-                AccueilVue()
-                    .navigationDestination(for: Destination.self) { d in
-                        switch d {
-                        case .detail12V: Detail12VVue()
-                        case .detailPack: DetailPackVue()
-                        case .alertes: AlertesVue()
-                        }
-                    }
-            }
-            .tabItem { Label("Accueil", systemImage: "car.fill") }.tag(0)
+            NavigationStack(path: $chemin) { AccueilVue().navigationDestination(for: Destination.self, destination: page) }
+                .tabItem { Label("Accueil", systemImage: "gauge.open.with.lines.needle.33percent") }.tag(0)
             NavigationStack { HistoriqueVue() }
                 .tabItem { Label("Historique", systemImage: "chart.xyaxis.line") }.tag(1)
-            NavigationStack { ReglagesVue() }
+            NavigationStack(path: $cheminReglages) { ReglagesVue().navigationDestination(for: Destination.self, destination: page) }
                 .tabItem { Label("Réglages", systemImage: "gearshape.fill") }.tag(2)
         }
         .task {
-            switch magasin.options.ecran {
-            case .detail12V: cheminAccueil = [.detail12V]
-            case .detailPack: cheminAccueil = [.detailPack]
-            case .alertes: cheminAccueil = [.alertes]
-            case .historique, .historiquePack, .mesures: onglet = 1
-            case .reglages, .seuils, .diagnostic: onglet = 2
-            case .accueil, .saisie: break
+            switch appli.options.ecran {
+            case .detail12V, .remplacement: chemin = [.detail12V]
+            case .detailPack: chemin = [.detailPack]
+            case .alertes: chemin = [.alertes]
+            case .historique, .historiquePack: onglet = 1
+            case .reglages, .rapport, .importation: onglet = 2
+            case .seuils: (onglet, cheminReglages) = (2, [.seuils])
+            case .diagnostic: (onglet, cheminReglages) = (2, [.diagnostic])
+            case .etalonnage: (onglet, cheminReglages) = (2, [.etalonnage])
+            case .accueil, .saisie, .direct, .boitiers: break
             }
+        }
+    }
+
+    @ViewBuilder private func page(_ d: Destination) -> some View {
+        switch d {
+        case .detail12V: Detail12VVue()
+        case .detailPack: DetailPackVue()
+        case .alertes: AlertesVue()
+        case .seuils: SeuilsVue()
+        case .diagnostic: DiagnosticVue()
+        case .etalonnage: EtalonnageVue()
         }
     }
 }

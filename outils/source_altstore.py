@@ -78,7 +78,7 @@ def source(versions, beta, captures):
         "sourceURL": f"{BRUT}/{'source-beta' if beta else 'source'}.json",
         "iconURL": f"{BRUT}/icone.png",
         "website": f"https://github.com/{DEPOT}",
-        "tintColor": "#0A5F73",
+        "tintColor": "#FF7D1F",
         "apps": [{
             "name": "Volta 208",
             "bundleIdentifier": BUNDLE_ID,
@@ -87,7 +87,7 @@ def source(versions, beta, captures):
             "localizedDescription": "Lit la batterie 12 V et la grosse batterie d'une Peugeot e-208 en Bluetooth, "
                                     "et prévient quand la 12 V faiblit. Tout reste sur l'iPhone.",
             "iconURL": f"{BRUT}/icone.png",
-            "tintColor": "#0A5F73",
+            "tintColor": "#FF7D1F",
             "category": "utilities",
             "screenshots": [f"{BRUT}/captures/{c}" for c in captures],
             "versions": [v["entree"] for v in versions],

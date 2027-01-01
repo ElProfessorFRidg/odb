@@ -1,0 +1,248 @@
+import Observation
+import SwiftUI
+import UIKit
+import VoltaCoeur
+
+/// Le lien avec le boîtier : recherche, relevés, direct. Décide quand lire et quand rendre la main.
+@MainActor @Observable
+final class Liaison {
+    private let magasin: Magasin
+    private let vgate: Vgate?
+
+    private(set) var etat: EtatBoitier = .aucun
+    private(set) var progression = 0.0
+    /// Données que le dernier relevé n'a pas pu lire.
+    private(set) var manquantes: [Grandeur] = []
+    private(set) var trouves: [BoitierTrouve] = []
+    private(set) var nom: String?
+    /// Valeurs de l'écran « En direct », avec les dernières puissances pour la courbe.
+    private(set) var direct: [Grandeur: Double] = [:]
+    private(set) var puissances: [Double] = []
+    private(set) var journal = Journal()
+
+    var directOuvert = false { didSet { if directOuvert, !oldValue { lancer(manuel: true) } } }
+    private var session: Task<Void, Never>?
+    private var essai: Task<Void, Never>?
+    private var recherche: Task<Void, Never>?
+    private var premierPlan = false
+
+    init(_ magasin: Magasin) {
+        self.magasin = magasin
+        journal = magasin.base.lire("journal") ?? Journal()
+        guard !magasin.demo else {
+            vgate = nil
+            etat = magasin.options.etat ?? .connecte
+            nom = "IOS-Vlink"
+            if magasin.options.demo == .partielle { manquantes = [.sante, .temperature] }
+            if etat == .lecture { progression = 0.6 }
+            return
+        }
+        let v = Vgate()
+        vgate = v
+        v.noter = { [weak self] in self?.journal.noter($0) }
+        v.surRadio = { [weak self] r in self?.radioChangee(r) }
+        v.surTrouve = { [weak self] b in
+            guard let self else { return }
+            withAnimation(.snappy) { self.trouves.removeAll { $0.id == b.id }; self.trouves.append(b); self.trouves.sort { $0.signal > $1.signal } }
+        }
+        v.surConnexion = { [weak self] in self?.lancer(manuel: self?.essai != nil) }
+        v.surDeconnexion = { [weak self] voulue in
+            guard let self, self.session == nil, self.etat != .endormi, self.etat != .voitureMuette else { return }
+            self.etat = voulue ? .attente : .horsDePortee
+        }
+        // Sans boîtier choisi, l'autorisation Bluetooth n'est pas encore demandée.
+        if let b: BoitierConnu = magasin.base.lire("boitier") {
+            nom = b.nom
+            etat = .horsDePortee
+            v.demarrer(b)
+        }
+    }
+
+    var occupe: Bool { etat == .lecture || etat == .recherche }
+    /// La voiture était allumée au dernier relevé, il y a moins de 3 minutes.
+    var voitureAllumee: Bool {
+        guard let m = magasin.bilan.derniere else { return false }
+        return m.valeur > magasin.seuils.enCharge && Date().timeIntervalSince(m.date) < 180
+    }
+
+    // MARK: Actions
+
+    func chercher() {
+        guard let vgate else { return }
+        trouves = []
+        etat = .recherche
+        vgate.demarrer(magasin.base.lire("boitier"))
+        vgate.chercher()
+        recherche?.cancel()
+        recherche = Task {
+            try? await Task.sleep(for: .seconds(21))
+            guard !Task.isCancelled else { return }
+            arreterRecherche()
+        }
+    }
+
+    func arreterRecherche() {
+        recherche?.cancel()
+        recherche = nil
+        vgate?.arreterRecherche()
+        if etat == .recherche { etat = nom == nil ? .aucun : .horsDePortee }
+    }
+
+    func choisir(_ b: BoitierTrouve) {
+        recherche?.cancel()
+        recherche = nil
+        nom = b.nom
+        vgate?.choisir(b)
+        retenir()
+        essayer()
+    }
+
+    func oublier() {
+        session?.cancel()
+        vgate?.oublier()
+        try? magasin.base.ecrire("boitier", BoitierConnu?.none)
+        (nom, etat) = (nil, .aucun)
+    }
+
+    /// Le bouton « relever ».
+    func relever() {
+        guard !occupe else { return }
+        if magasin.demo { lancer(manuel: true); return }
+        guard nom != nil, let vgate else { return }
+        if vgate.estConnecte { lancer(manuel: true) } else { essayer() }
+    }
+
+    /// Une demande de l'utilisateur ne reste pas sans réponse : après 13 secondes, on lui dit quoi faire.
+    private func essayer() {
+        guard let vgate else { return }
+        if vgate.radio == .eteinte || vgate.radio == .refusee { radioChangee(vgate.radio); return }
+        etat = .recherche
+        essai?.cancel()
+        essai = Task {
+            vgate.attendreMaintenant()
+            try? await Task.sleep(for: .seconds(13))
+            guard !Task.isCancelled else { return }
+            essai = nil
+            if session == nil { withAnimation(.snappy) { etat = .endormi } }
+        }
+    }
+
+    func premierPlan(_ actif: Bool) {
+        guard premierPlan != actif else { return }
+        premierPlan = actif
+        guard let vgate, nom != nil else { return }
+        if actif {
+            if session == nil { vgate.attendreMaintenant() }
+        } else {
+            directOuvert = false
+            try? magasin.base.ecrire("journal", journal)
+        }
+    }
+
+    private func radioChangee(_ r: Vgate.Radio) {
+        switch r {
+        case .eteinte: etat = .bluetoothCoupe
+        case .refusee: etat = .autorisationRefusee
+        case .prete: if etat == .bluetoothCoupe || etat == .autorisationRefusee { etat = nom == nil ? .aucun : .horsDePortee }
+        case .inconnue: break
+        }
+    }
+
+    private func retenir() { if let b = vgate?.connu { try? magasin.base.ecrire("boitier", b) } }
+
+    // MARK: Relevés
+
+    private func lancer(manuel: Bool) {
+        guard session == nil else { return }
+        essai?.cancel()
+        essai = nil
+        session = Task {
+            // Quelques secondes de plus pour finir un relevé quand l'app passe en arrière-plan.
+            var fond = UIBackgroundTaskIdentifier.invalid
+            func finir() {
+                if fond != .invalid { UIApplication.shared.endBackgroundTask(fond) }
+                fond = .invalid
+            }
+            fond = UIApplication.shared.beginBackgroundTask { finir() }
+            await conduire(manuel: manuel)
+            session = nil
+            try? magasin.base.ecrire("journal", journal)
+            finir()
+        }
+    }
+
+    private func conduire(manuel: Bool) async {
+        if let vgate {
+            do {
+                try await vgate.connecter()
+                retenir()
+                await boucle(vgate, manuel: manuel)
+            } catch {
+                withAnimation(.snappy) { etat = vgate.estConnecte ? .endormi : .horsDePortee }
+                vgate.liberer(reprise: 15 * 60)
+            }
+        } else {
+            let b = Simulateur(directOuvert ? .conduite : magasin.options.scenario, delai: .milliseconds(directOuvert ? 13 : 34))
+            try? await b.connecter()
+            await boucle(b, manuel: manuel)
+            if !directOuvert { for c in await b.recues { journal.noter("→ \(c)") } }
+        }
+    }
+
+    private func boucle(_ b: some Boitier, manuel: Bool) async {
+        let lecteur = Lecteur()
+        var complet: Bool? = manuel ? true : nil
+        while !Task.isCancelled {
+            progression = 0
+            withAnimation(.snappy) { etat = .lecture }
+            guard let r = try? await lecteur.relever(b, complet: complet, seuils: magasin.seuils, progression: { await self.avancer($0) }),
+                  let tension = r.mesures.first?.valeur else {
+                withAnimation(.snappy) { etat = .endormi }
+                vgate?.liberer(reprise: 15 * 60)
+                return
+            }
+            for e in r.echecs where e.erreur == .illisible { journal.noter("Valeur masquée, \(e.grandeur.rawValue) : \(e.brute)") }
+            let partiel = complet == true || tension > magasin.seuils.enCharge
+            withAnimation(.snappy) {
+                manquantes = partiel && r.mesures.count > 1 ? r.echecs.map(\.grandeur) : []
+                magasin.ajouter(r.mesures)
+                etat = partiel && r.mesures.count == 1 ? .voitureMuette : .connecte
+            }
+            // Un relevé demandé à la main ne change pas la suite : voiture éteinte, on libère le boîtier.
+            complet = nil
+
+            if directOuvert, await suivreEnDirect(b, lecteur) { continue }
+            guard vgate != nil else { return }
+            switch Suite.apres(tension: tension, premierPlan: premierPlan, seuils: magasin.seuils) {
+            case .relireDans(let s):
+                let fin = Date().addingTimeInterval(s)
+                while Date() < fin, premierPlan, !directOuvert, vgate?.estConnecte == true { try? await Task.sleep(for: .seconds(1)) }
+                if vgate?.estConnecte != true { etat = .horsDePortee; return }
+                if !premierPlan { vgate?.liberer(reprise: 15 * 60); return }
+            case .deconnecter(let reprise):
+                vgate?.liberer(reprise: reprise)
+                return
+            }
+        }
+    }
+
+    /// Lit toutes les 2 secondes tant que l'écran est ouvert. Rend `true` quand un relevé complet est dû, une fois par minute.
+    private func suivreEnDirect(_ b: some Boitier, _ lecteur: Lecteur) async -> Bool {
+        let fin = Date().addingTimeInterval(60)
+        do {
+            try await lecteur.preparerDirect(b)
+            while directOuvert, !Task.isCancelled {
+                let v = try await lecteur.lireDirect(b)
+                withAnimation(.smooth) {
+                    direct = v
+                    if let u = v[.tensionPack], let i = v[.courantPack] { puissances = puissances.suffix(59) + [u * i / 1000] }
+                }
+                if Date() > fin, vgate != nil { return true }
+                try await Task.sleep(for: .seconds(vgate == nil ? 0.8 : 2))
+            }
+        } catch {}
+        return false
+    }
+
+    private func avancer(_ p: Double) { withAnimation(.snappy) { progression = p } }
+}

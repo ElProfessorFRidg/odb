@@ -15,7 +15,7 @@ struct PresentationTests {
     @Test func contrastes() {
         typealias P = Palette
         var paires = [(P.texte, P.fond), (P.texte, P.surface), (P.texteDoux, P.fond), (P.texteDoux, P.surface),
-                      (P.marque, P.fond), (P.marque, P.surface), (P.surMarque, P.marque)]
+                      (P.marque, P.fond), (P.marque, P.surface), (P.surMarque, P.marqueVive), (P.texte, P.relief), (P.marque, P.relief)]
         for a in Affichage12V.allCases { paires += [(a.encre, a.aplat), (a.encre, P.fond), (a.encre, P.surface)] }
         for (a, b) in paires {
             #expect(contraste(a.clair, b.clair) >= 4.5)

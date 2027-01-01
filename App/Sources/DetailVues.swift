@@ -2,63 +2,70 @@ import SwiftUI
 import VoltaCoeur
 
 struct Detail12VVue: View {
+    @Environment(Appli.self) private var appli
     @Environment(Magasin.self) private var magasin
     @State private var periode = Periode.mois
     @State private var remplacement = false
 
     var body: some View {
         @Bindable var magasin = magasin
-        let a = Affichage12V(magasin.bilan)
-        let s = magasin.seuils
+        let a = Affichage12V(magasin.bilan), s = magasin.seuils
         ScrollView {
-            VStack(alignment: .leading, spacing: F.m) {
-                Label(a.mot, systemImage: a.icone).font(.title.weight(.bold)).foregroundStyle(Color(a.encre))
-                ChoixPeriode(periode: $periode)
-                CourbeVue(mesures: periode.garder(magasin.auRepos), grandeur: .tension12V, periode: periode, reperes: [
-                    (s.bonne, "À surveiller sous \(Textes.volts(s.bonne))", Affichage12V.surveiller.encre),
-                    (s.faible, "Faible sous \(Textes.volts(s.faible))", Affichage12V.faible.encre),
-                    (s.urgent, "Urgent sous \(Textes.volts(s.urgent))", Affichage12V.urgent.encre),
+            VStack(spacing: F.s) {
+                Pastilles(titre: "Période", choix: Periode.choix, valeur: $periode)
+                CourbeVue(mesures: periode.garder(magasin.auRepos), grandeur: .tension12V, periode: periode, zones: [
+                    (0, s.urgent, Color(Affichage12V.urgent.encre)), (s.urgent, s.faible, Color(Affichage12V.faible.encre)),
+                    (s.faible, s.bonne, Color(Affichage12V.surveiller.encre)), (s.bonne, 20, Color(Affichage12V.bonne.encre)),
                 ])
-                Groupe {
-                    if let m = magasin.bilan.derniereAuRepos {
-                        LigneValeur(nom: "Charge estimée", valeur: "≈ \(Textes.nombre(Batterie12V.chargeEstimee(m.valeur), max: 0)) %")
-                        Separateur()
+                Grille {
+                    Tuile(nom: "État", valeur: a.mot) { Image(systemName: a.icone).font(.title2).foregroundStyle(Color(a.encre)).frame(height: F.l) }
+                    let charge = magasin.bilan.derniereAuRepos.map { Batterie12V.chargeEstimee($0.valeur) }
+                    Tuile(nom: "Charge", valeur: charge.map { "≈ \(Textes.nombre($0, max: 0)) %" } ?? "–") {
+                        Anneau(part: (charge ?? 0) / 100, epaisseur: F.xxs) { EmptyView() }.frame(width: F.l)
                     }
-                    LigneValeur(nom: "Tendance", valeur: tendance)
+                    tendance
                 }
-                Groupe(titre: "Carnet") {
-                    if let p = magasin.carnet.pose {
-                        LigneValeur(nom: "Posée le", valeur: p.formatted(date: .long, time: .omitted))
-                        Separateur()
-                    }
+                VStack(spacing: 0) {
                     HStack {
-                        Text("Type").foregroundStyle(Color(Palette.texte))
+                        Label("Type", systemImage: "minus.plus.batteryblock.fill")
                         Spacer()
                         Picker("Type", selection: $magasin.carnet.type) {
-                            Text("Je ne sais pas").tag(Carnet.TypeBatterie.inconnu)
+                            Text("Inconnu").tag(Carnet.TypeBatterie.inconnu)
                             Text("Plomb").tag(Carnet.TypeBatterie.plomb)
                             Text("EFB").tag(Carnet.TypeBatterie.efb)
                             Text("AGM").tag(Carnet.TypeBatterie.agm)
                         }.labelsHidden()
                     }.frame(minHeight: F.xl)
-                    Separateur()
-                    Button("J’ai changé la batterie") { remplacement = true }
-                        .frame(maxWidth: .infinity, minHeight: F.xl, alignment: .leading)
+                    Button { remplacement = true } label: {
+                        HStack {
+                            Label("Posée le", systemImage: "calendar")
+                            Spacer()
+                            Text(magasin.carnet.pose?.formatted(date: .abbreviated, time: .omitted) ?? "Ajouter").foregroundStyle(Color(Palette.marque))
+                        }.frame(minHeight: F.xl).contentShape(.rect)
+                    }.buttonStyle(.plain)
                 }
-                Text("Une tension normale ne prouve pas que la batterie est bonne. Un test en garage reste plus sûr.")
-                    .font(.footnote).foregroundStyle(Color(Palette.texteDoux))
+                .foregroundStyle(Color(Palette.texte))
+                .padding(.horizontal, F.m).padding(.vertical, F.xxs)
+                .background(Color(Palette.surface), in: .rect(cornerRadius: F.l, style: .continuous))
+                Text("Une tension normale ne prouve pas que la batterie est bonne.").font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
-            .padding(F.m)
+            .padding(F.s)
         }
-        .background(Color(Palette.fond))
-        .navigationTitle("Batterie 12 V")
-        .navigationBarTitleDisplayMode(.inline)
+        .ecran("Batterie 12 V")
         .sheet(isPresented: $remplacement) { RemplacementVue() }
+        .task { if appli.options.ecran == .remplacement { remplacement = true } }
     }
 
-    private var tendance: String {
-        if case .pasAssez(let n) = magasin.bilan.tendance { return "Pas assez de données, \(n) jours sur \(magasin.seuils.joursTendance)" }
-        return Textes.tendance(magasin.bilan.tendance)
+    @ViewBuilder private var tendance: some View {
+        switch magasin.bilan.tendance {
+        case .pasAssez(let n):
+            Tuile(nom: "Tendance", valeur: "\(n)/\(magasin.seuils.joursTendance) j") {
+                Anneau(part: Double(n) / Double(magasin.seuils.joursTendance), epaisseur: F.xxs) { EmptyView() }.frame(width: F.l)
+            }
+        case .mesuree(let v):
+            Tuile(nom: "30 jours", valeur: abs(v) < 0.05 ? "Stable" : Textes.nombre(v, min: 1, max: 2) + " V",
+                  icone: abs(v) < 0.05 ? "arrow.right" : v < 0 ? "arrow.down.right" : "arrow.up.right")
+        }
     }
 }
 
@@ -70,64 +77,56 @@ private struct RemplacementVue: View {
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Posée le", selection: $date, in: ...Date(), displayedComponents: .date).frame(minHeight: F.l)
-                Section {} footer: { Text("La tendance repart de zéro. L’historique reste.") }
+                DatePicker("Posée le", selection: $date, in: ...Date(), displayedComponents: .date).datePickerStyle(.graphical)
+                    .listRowBackground(Color(Palette.surface))
+                Section {} footer: { Text("La tendance repart de zéro à cette date. L’historique reste.") }
             }
-            .scrollContentBackground(.hidden)
-            .background(Color(Palette.fond))
-            .navigationTitle("Nouvelle batterie")
-            .navigationBarTitleDisplayMode(.inline)
+            .formulaire("Pose de la batterie")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { fermer() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Enregistrer") { magasin.carnet.remplacer(le: date); fermer() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    // Le jour même compte en entier.
+                    Button("Enregistrer") { magasin.carnet.remplacer(le: Calendar.current.startOfDay(for: date)); fermer() }
+                }
             }
         }
-        .presentationDetents([.medium])
+        .onAppear { date = magasin.carnet.pose ?? Date() }
     }
 }
 
 struct DetailPackVue: View {
     @Environment(Magasin.self) private var magasin
+    @Environment(Liaison.self) private var liaison
     @State private var periode = Periode.tout
+    @State private var grandeur = Grandeur.sante
 
     var body: some View {
         let g = GrosseBatterie(seuils: magasin.seuils)
-        let s = magasin.seuils
         ScrollView {
-            VStack(alignment: .leading, spacing: F.m) {
-                Text("Santé (SOH)").font(.title2.weight(.bold)).foregroundStyle(Color(Palette.texte)).accessibilityAddTraits(.isHeader)
-                ChoixPeriode(periode: $periode)
-                CourbeVue(mesures: periode.garder(magasin.mesures.filter { $0.grandeur == .sante }), grandeur: .sante, periode: periode,
-                          reperes: [(s.garantieSante, "Garantie : \(Textes.nombre(s.garantieSante)) %, \(s.garantieAnnees) ans ou \(Textes.nombre(s.garantieKm)) km", Affichage12V.surveiller.encre)],
-                          trou: 10 * 86400)
-                Groupe {
-                    LigneValeur(nom: "Médiane sur 30 jours", valeur: g.sante(magasin.mesures).map { Textes.valeur($0, .sante) } ?? "Pas assez de données")
-                    Separateur()
-                    LigneValeur(nom: "Perte par 10 000 km", valeur: g.perte(magasin.mesures).map { Textes.nombre($0) + " points" } ?? "Pas assez de données")
-                }
-                Groupe(titre: "Dernier relevé") {
-                    ligne(.charge, detail: "SOC")
-                    ligne(.energie)
-                    ligne(.temperature)
-                    ligne(.tensionPack)
-                    ligne(.courantPack)
-                    if let e = g.ecartCellules(magasin.mesures) {
-                        LigneValeur(nom: "Écart entre cellules", valeur: "\(Textes.nombre(e.ecart, max: 0)) mV")
-                        Separateur()
+            VStack(spacing: F.s) {
+                Pastilles(titre: "Valeur", choix: [(.sante, "Santé"), (.charge, "Charge"), (.energie, "Énergie"), (.temperature, "Temp.")], valeur: $grandeur)
+                CourbeVue(mesures: periode.garder(magasin.mesures.filter { $0.grandeur == grandeur }), grandeur: grandeur, periode: periode,
+                          repere: grandeur == .sante ? magasin.seuils.garantieSante : nil, trou: 10 * 86400)
+                Pastilles(titre: "Période", choix: Periode.choix, valeur: $periode)
+                Grille {
+                    let sante = magasin.sante
+                    Tuile(nom: "Santé (SOH)", valeur: sante.map { Textes.valeur($0, .sante) } ?? "–") {
+                        Anneau(part: (sante ?? 0) / 100, epaisseur: F.xxs) { EmptyView() }.frame(width: F.l)
                     }
-                    ligne(.kilometrage, dernier: true)
+                    Tuile(nom: "/ 10 000 km", valeur: g.perte(magasin.mesures).map { Textes.nombre(-$0) + " pts" } ?? "–", icone: "chart.line.downtrend.xyaxis")
+                    Tuile(nom: "Écart cellules", valeur: g.ecartCellules(magasin.mesures).map { "\(Textes.nombre($0.ecart, max: 0)) mV" } ?? "–", icone: Grandeur.celluleMin.icone)
+                    Tuile(nom: "Charge (SOC)", valeur: lue(.charge) ?? "–", icone: Grandeur.charge.icone)
+                    ForEach([Grandeur.energie, .temperature, .tensionPack, .courantPack, .kilometrage], id: \.self) { Tuile($0, lue($0)) }
                 }
+                Text("Garantie : \(Textes.nombre(magasin.seuils.garantieSante)) %, \(magasin.seuils.garantieAnnees) ans ou \(Textes.nombre(magasin.seuils.garantieKm)) km")
+                    .font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
-            .padding(F.m)
+            .padding(F.s)
         }
-        .background(Color(Palette.fond))
-        .navigationTitle("Grosse batterie")
-        .navigationBarTitleDisplayMode(.inline)
+        .ecran("Grosse batterie")
     }
 
-    @ViewBuilder private func ligne(_ x: Grandeur, detail: String? = nil, dernier: Bool = false) -> some View {
-        LigneValeur(nom: Textes.nom(x), detail: detail,
-                    valeur: magasin.manquantes.contains(x) ? "Non lue" : magasin.derniere(x).map { Textes.valeur($0.valeur, x) } ?? "Non lue")
-        if !dernier { Separateur() }
+    private func lue(_ g: Grandeur) -> String? {
+        liaison.manquantes.contains(g) ? nil : magasin.derniere(g).map { Textes.valeur($0.valeur, g) }
     }
 }

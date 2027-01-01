@@ -1,10 +1,10 @@
-"""Dessine l'icône : la petite batterie 12 V au-dessus de la grosse, sur le pétrole de la marque."""
+"""Dessine l'icône : la petite batterie 12 V au-dessus de la grosse, orange sur noir."""
 import sys
 from PIL import Image, ImageDraw
 
 E = 4  # suréchantillonnage, pour des bords nets
 COTE = 1024 * E
-img = Image.new("RGB", (COTE, COTE), "#0A5F73")
+img = Image.new("RGB", (COTE, COTE), "#0D0A08")
 d = ImageDraw.Draw(img)
 
 
@@ -18,6 +18,6 @@ def batterie(x, y, l, h, r, trait, plein, couleur, borne):
                         13 * E, fill=couleur)
 
 
-batterie(178, 233, 340, 178, 55, 34, 1.0, "#FFC93C", 72)
-batterie(178, 487, 610, 304, 89, 34, 0.72, "#FFFFFF", 123)
+batterie(178, 233, 340, 178, 55, 34, 1.0, "#FFFFFF", 72)
+batterie(178, 487, 610, 304, 89, 34, 0.72, "#FF7D1F", 123)
 img.resize((1024, 1024), Image.LANCZOS).save(sys.argv[1], optimize=True)

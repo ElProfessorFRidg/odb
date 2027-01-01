@@ -3,102 +3,208 @@ import SwiftUI
 import VoltaCoeur
 
 struct AccueilVue: View {
+    @Environment(Appli.self) private var appli
     @Environment(Magasin.self) private var magasin
+    @Environment(Liaison.self) private var liaison
     @State private var saisie = false
+    @State private var boitiers = false
+    @State private var direct = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: F.m) {
-                Bloc12V(saisie: $saisie)
-                VStack(spacing: F.m) {
-                    if let m = magasin.aConfirmer { ConfirmationRepos(mesure: m) }
-                    BlocPack()
-                    if let a = magasin.alertes.first { DerniereAlerte(alerte: a) }
-                    ActionBoitier()
+            VStack(spacing: F.s) {
+                entete
+                if let e = magasin.erreurBase { ErreurBaseVue(detail: e) }
+                Consigne(boitiers: $boitiers)
+                if let m = magasin.aConfirmer { ConfirmationRepos(mesure: m) }
+                Carte12V()
+                CartePack(direct: $direct)
+                TuilesPack()
+                if let a = magasin.alertes.first {
+                    NavigationLink(value: Destination.alertes) { LigneAlerte(alerte: a).carte(F.s, rayon: F.m) }.buttonStyle(.plain)
                 }
-                .padding(.horizontal, F.m)
             }
-            .padding(.bottom, F.m)
+            .padding(.horizontal, F.s)
+            .padding(.bottom, F.s)
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Color(Palette.fond))
         .toolbar(.hidden, for: .navigationBar)
         .navigationTitle("Accueil")
         .sheet(isPresented: $saisie) { SaisieVue() }
-        .task { if magasin.options.ecran == .saisie { saisie = true } }
+        .sheet(isPresented: $boitiers) { ChoixBoitierVue() }
+        .fullScreenCover(isPresented: $direct) { DirectVue() }
+        .task {
+            switch appli.options.ecran {
+            case .saisie: saisie = true
+            case .direct: direct = true
+            case .boitiers: boitiers = true
+            default: break
+            }
+        }
+    }
+
+    private var entete: some View {
+        HStack(spacing: F.xs) {
+            Label(appli.demo ? "Démo" : liaison.etat.texte, systemImage: appli.demo ? "play.circle" : liaison.etat.icone)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(Color(liaison.etat == .connecte && !appli.demo ? Palette.texte : Palette.texteDoux))
+                .padding(.horizontal, F.s)
+                .frame(minHeight: F.l)
+                .background(Color(Palette.surface), in: .capsule)
+            Spacer(minLength: 0)
+            BoutonRond(icone: "plus", nom: "Saisir une tension") { saisie = true }
+            if liaison.nom != nil {
+                BoutonRond(icone: "arrow.clockwise", nom: "Faire un relevé", plein: true, progression: liaison.occupe ? liaison.progression : nil, action: liaison.relever)
+            }
+        }
     }
 }
 
-/// La 12 V occupe tout le haut de l'écran, à la couleur de son statut.
-private struct Bloc12V: View {
+/// Ce qui bloque, et le seul geste qui débloque. Rien quand tout va bien.
+private struct Consigne: View {
+    @Environment(Liaison.self) private var liaison
+    @Environment(\.openURL) private var ouvrir
+    @Binding var boitiers: Bool
+
+    var body: some View {
+        switch liaison.etat {
+        case .aucun: Button("Connecter mon boîtier") { boitiers = true }.buttonStyle(BoutonPlein())
+        case .endormi: bande("powerplug.fill", "Rebranche le boîtier", "Réessayer", liaison.relever)
+        case .voitureMuette: bande("key.fill", "Mets le contact", "Réessayer", liaison.relever)
+        case .bluetoothCoupe: bande("antenna.radiowaves.left.and.right.slash", "Active le Bluetooth", nil, {})
+        case .autorisationRefusee:
+            bande("lock.fill", "Bluetooth refusé", "Autoriser") { if let u = URL(string: UIApplication.openSettingsURLString) { ouvrir(u) } }
+        case .recherche, .connecte, .attente, .lecture, .horsDePortee: EmptyView()
+        }
+    }
+
+    private func bande(_ icone: String, _ texte: String, _ bouton: String?, _ action: @escaping () -> Void) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: F.s) { consigne(icone, texte); Spacer(minLength: 0); if let bouton { capsule(bouton, action).fixedSize() } }
+            VStack(alignment: .leading, spacing: F.s) { consigne(icone, texte); if let bouton { capsule(bouton, action) } }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .carte(F.s, rayon: F.l)
+    }
+
+    private func consigne(_ icone: String, _ texte: String) -> some View {
+        Label { Text(texte).font(.body.weight(.semibold)).foregroundStyle(Color(Palette.texte)) } icon: {
+            Image(systemName: icone).foregroundStyle(Color(Palette.marque))
+        }
+        .padding(.leading, F.xxs).frame(minHeight: F.xl)
+    }
+
+    private func capsule(_ t: String, _ action: @escaping () -> Void) -> some View { Button(t, action: action).buttonStyle(BoutonPlein()) }
+}
+
+private struct ErreurBaseVue: View {
+    let detail: String
+    var body: some View {
+        Label("Historique illisible, rien ne sera gardé", systemImage: "externaldrive.badge.xmark")
+            .foregroundStyle(Color(Affichage12V.urgent.encre)).frame(maxWidth: .infinity, alignment: .leading).carte(F.s, rayon: F.m)
+            .accessibilityHint(detail)
+    }
+}
+
+// MARK: 12 V
+
+extension Magasin {
+    /// Là où tombe une tension sur la jauge, de 11,6 à 13 V.
+    static func position(_ v: Double) -> Double { min(max((v - 11.6) / 1.4, 0), 1) }
+
+    var zones12V: [(de: Double, a: Double, couleur: Color)] {
+        let p = [11.6, seuils.urgent, seuils.faible, seuils.bonne, 13].map(Self.position)
+        return zip(zip(p, p.dropFirst()), [Affichage12V.urgent, .faible, .surveiller, .bonne]).map { (de: $0.0, a: $0.1, couleur: Color($1.encre)) }
+    }
+}
+
+private struct Carte12V: View {
     @Environment(Magasin.self) private var magasin
     @Environment(\.dynamicTypeSize) private var taille
-    @Binding var saisie: Bool
 
     private var affichage: Affichage12V { Affichage12V(magasin.bilan) }
     private var mesure: Mesure? { magasin.bilan.enCharge ? magasin.bilan.derniere : magasin.bilan.derniereAuRepos }
+    private var ancienne: Bool { mesure.map { Date().timeIntervalSince($0.date) > magasin.seuils.donneesAnciennes } ?? false }
 
     var body: some View {
-        let encre = Color(affichage.encre)
-        VStack(alignment: .leading, spacing: F.s) {
-            HStack {
-                Label(magasin.boitier.texte, systemImage: magasin.boitier.icone).font(.subheadline.weight(.medium))
-                Spacer()
-                Button { saisie = true } label: {
-                    Image(systemName: "plus").font(.title2.weight(.semibold)).frame(width: F.xl, height: F.xl).contentShape(.rect)
+        NavigationLink(value: Destination.detail12V) {
+            VStack(spacing: F.xs) {
+                if taille.isAccessibilitySize {
+                    Text("Batterie 12 V").font(.headline)
+                    jauge
+                    age
+                    charge
+                } else {
+                    ZStack {
+                        jauge
+                        VStack {
+                            HStack(alignment: .top) { Text("12 V").font(.headline); Spacer(); tendance }
+                            Spacer()
+                            HStack(alignment: .bottom) { age; Spacer(); charge }
+                        }
+                    }
+                    .frame(height: 199)
                 }
-                .accessibilityLabel("Saisir une tension")
-                .padding(.trailing, -F.s)
+                MiniCourbe(points: magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) }))
+                    .frame(height: F.xl)
             }
-            NavigationLink(value: RacineVue.Destination.detail12V) { contenu }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(vocal)
-                .accessibilityAddTraits(.isButton)
+            .foregroundStyle(Color(Palette.texte))
+            .carte()
+            .contentShape(.rect)
         }
-        .foregroundStyle(encre)
-        .padding(.horizontal, F.m)
-        .padding(.bottom, F.m)
-        .background {
-            UnevenRoundedRectangle(bottomLeadingRadius: F.l, bottomTrailingRadius: F.l)
-                .fill(Color(affichage.aplat))
-                .padding(.top, -1000)
-        }
-        .animation(.snappy, value: affichage.mot)
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(vocal)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("carte12V")
     }
 
-    private var contenu: some View {
-        VStack(alignment: .leading, spacing: F.xs) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Batterie 12 V").font(.headline)
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold))
-            }
-            Label(affichage.mot, systemImage: affichage.icone).font(.title.weight(.bold))
-            if let m = mesure {
-                GrandChiffre(valeur: Textes.nombre(m.valeur, min: 1, max: 2), unite: "V")
-                let quand = Textes.age(m.date)
-                let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: F.xxs)) : AnyLayout(HStackLayout())
-                d {
-                    Text(magasin.bilan.enCharge ? "Mesurée \(quand)" : "Au repos, \(quand)")
-                        .fontWeight(ancienne(m) ? .bold : .regular)
-                    if !taille.isAccessibilitySize { Spacer() }
-                    if !magasin.bilan.enCharge { Text("≈ \(Textes.nombre(Batterie12V.chargeEstimee(m.valeur), max: 0)) %").monospacedDigit() }
+    private var jauge: some View {
+        ZStack {
+            JaugeArc(position: mesure.map { Magasin.position($0.valeur) }, couleur: Color(affichage.encre), zones: magasin.zones12V)
+            VStack(spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(mesure.map { Textes.nombre($0.valeur, min: 1, max: 2) } ?? "–")
+                        .font(.system(size: 72, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+                    Text("V").font(.title2.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
-                .font(.subheadline)
-                if !taille.isAccessibilitySize {
-                    MiniCourbe(points: magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) }), couleur: Color(affichage.encre))
-                        .frame(height: F.xl)
-                }
-                Text(Textes.tendance(magasin.bilan.tendance)).font(.subheadline)
-            } else {
-                Text("Aucune mesure").font(.title3).padding(.vertical, F.l)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: 158)
+                Label(affichage.mot, systemImage: affichage.icone)
+                    .font(.headline).foregroundStyle(Color(affichage.encre)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
+            .padding(.top, F.s)
         }
-        .contentShape(.rect)
+        .frame(height: 199)
     }
 
-    private func ancienne(_ m: Mesure) -> Bool { Date().timeIntervalSince(m.date) > magasin.seuils.donneesAnciennes }
+    @ViewBuilder private var tendance: some View {
+        if case .mesuree(let v) = magasin.bilan.tendance {
+            let baisse = v <= -0.05, hausse = v >= 0.05
+            Label(baisse || hausse ? Textes.nombre(v, min: 1, max: 2) + " V" : "Stable",
+                  systemImage: baisse ? "arrow.down.right" : hausse ? "arrow.up.right" : "arrow.right")
+                .foregroundStyle(Color(v <= -magasin.seuils.baisseMensuelle ? Affichage12V.surveiller.encre : Palette.texteDoux))
+                .font(.subheadline.weight(.semibold))
+        }
+    }
+
+    @ViewBuilder private var age: some View {
+        if let m = mesure {
+            Label(Textes.age(m.date).replacingOccurrences(of: "il y a ", with: ""), systemImage: "clock")
+                .font(.subheadline.weight(ancienne ? .bold : .medium))
+                .foregroundStyle(Color(ancienne ? Affichage12V.surveiller.encre : Palette.texteDoux))
+        }
+    }
+
+    @ViewBuilder private var charge: some View {
+        if let m = mesure, !magasin.bilan.enCharge {
+            Text("≈ \(Textes.nombre(Batterie12V.chargeEstimee(m.valeur), max: 0)) %").font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
+        }
+    }
 
     private var vocal: String {
         guard let m = mesure else { return "Batterie 12 volts, aucune mesure" }
@@ -106,28 +212,31 @@ private struct Bloc12V: View {
     }
 }
 
-/// Les 30 derniers jours, sans axes : la forme suffit ici, les valeurs sont dans le détail.
+/// Les 30 derniers jours, sans axes : la forme suffit ici.
 private struct MiniCourbe: View {
     let points: [(jour: Date, tension: Double)]
-    let couleur: Color
 
     var body: some View {
         let s = Courbe.segments(points.map { (date: $0.jour, valeur: $0.tension) }, trou: 2 * 86400)
         let v = points.map(\.tension)
-        let bas = min(v.min() ?? 12, 12.3), haut = max(v.max() ?? 12.7, 12.7)
+        let bas = min(v.min() ?? 12, 12.3) - 0.08, haut = max(v.max() ?? 12.7, 12.7) + 0.05
         Chart {
             ForEach(Array(s.enumerated()), id: \.offset) { i, segment in
                 ForEach(segment, id: \.date) { p in
+                    AreaMark(x: .value("Jour", p.date), yStart: .value("Bas", bas), yEnd: .value("Tension", p.valeur), series: .value("Partie", i))
+                        .foregroundStyle(LinearGradient(colors: [Color(Palette.marqueVive).opacity(0.34), Color(Palette.marqueVive).opacity(0)], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Jour", p.date), y: .value("Tension", p.valeur), series: .value("Partie", i))
+                        .foregroundStyle(Color(Palette.marque))
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                 }
+                .interpolationMethod(.monotone)
             }
-            if let d = s.last?.last { PointMark(x: .value("Jour", d.date), y: .value("Tension", d.valeur)).symbolSize(89) }
+            if let d = s.last?.last { PointMark(x: .value("Jour", d.date), y: .value("Tension", d.valeur)).symbolSize(89).foregroundStyle(Color(Palette.texte)) }
         }
-        .foregroundStyle(couleur)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
-        .chartYScale(domain: (bas - 0.05)...(haut + 0.05))
+        .chartXScale(domain: Date().addingTimeInterval(-30 * 86400)...Date().addingTimeInterval(43200))
+        .chartYScale(domain: bas...haut)
         .accessibilityHidden(true)
     }
 }
@@ -137,89 +246,111 @@ private struct ConfirmationRepos: View {
     let mesure: Mesure
 
     var body: some View {
+        let probable = magasin.arretProbable(a: mesure.date, sauf: mesure)
         VStack(alignment: .leading, spacing: F.s) {
-            Text("\(Textes.volts(mesure.valeur)) à \(mesure.date.formatted(date: .omitted, time: .shortened)). Voiture à l’arrêt depuis plus de 2 h ?")
-                .font(.body.weight(.semibold)).foregroundStyle(Color(Palette.texte))
-            HStack(spacing: F.s) {
-                Button("Oui") { withAnimation(.snappy) { magasin.confirmer(mesure, .arretConfirme) } }.buttonStyle(BoutonPrincipal())
-                Button("Non") { withAnimation(.snappy) { magasin.confirmer(mesure, .arretRecent) } }.buttonStyle(BoutonSecondaire())
+            HStack(alignment: .firstTextBaseline) {
+                Text("À l’arrêt depuis plus de 2 h ?").font(.headline).foregroundStyle(Color(Palette.texte))
+                Spacer(minLength: F.xs)
+                Text("\(Textes.volts(mesure.valeur)), \(mesure.date.formatted(date: .omitted, time: .shortened))")
+                    .font(.subheadline).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
+            }
+            HStack(spacing: F.xs) {
+                bouton("Oui", .arretConfirme, plein: probable)
+                bouton("Non", .arretRecent, plein: !probable)
             }
         }
-        .padding(F.m)
-        .background(Color(Palette.surface), in: .rect(cornerRadius: F.m))
+        .carte()
+    }
+
+    @ViewBuilder private func bouton(_ t: String, _ c: Contexte, plein: Bool) -> some View {
+        let b = Button(t) { withAnimation(.snappy) { magasin.confirmer(mesure, c) } }
+        if plein { b.buttonStyle(BoutonPlein()) } else { b.buttonStyle(BoutonDoux()) }
     }
 }
 
-private struct BlocPack: View {
+// MARK: Grosse batterie
+
+private struct CartePack: View {
+    @Environment(Appli.self) private var appli
     @Environment(Magasin.self) private var magasin
+    @Environment(Liaison.self) private var liaison
     @Environment(\.dynamicTypeSize) private var taille
+    @Binding var direct: Bool
 
     var body: some View {
-        NavigationLink(value: RacineVue.Destination.detailPack) {
-            VStack(alignment: .leading, spacing: F.s) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Grosse batterie").font(.headline)
-                    Spacer()
-                    if let c = magasin.derniere(.charge) {
-                        Text(Textes.age(c.date)).font(.subheadline)
-                            .foregroundStyle(Color(Palette.texteDoux))
-                    }
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux))
-                }
-                if let c = magasin.derniere(.charge) {
-                    let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: F.s)) : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: F.m))
+        let c = magasin.derniere(.charge)
+        VStack(spacing: F.s) {
+            NavigationLink(value: Destination.detailPack) {
+                VStack(spacing: F.s) {
+                    let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: F.xs))
                     d {
-                        GrandChiffre(valeur: Textes.nombre(c.valeur, max: 0), unite: "%", taille: F.xl).foregroundStyle(Color(Palette.marque))
-                        if !taille.isAccessibilitySize { Spacer(minLength: 0) }
-                        petit("Énergie", magasin.derniere(.energie).map { Textes.valeur($0.valeur, .energie) })
-                        petit("Santé", magasin.sante.map { Textes.valeur($0, .sante) })
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text(c.map { Textes.nombre($0.valeur, max: 0) } ?? "–").font(.system(size: 42, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+                            Text("%").font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux))
+                        }
+                        if !taille.isAccessibilitySize { Spacer() }
+                        if let c {
+                            Text(Textes.age(c.date).replacingOccurrences(of: "il y a ", with: "")).font(.subheadline.weight(.medium)).foregroundStyle(Color(Palette.texteDoux))
+                        }
+                        if let e = magasin.derniere(.energie) {
+                            Label(Textes.valeur(e.valeur, .energie), systemImage: "bolt.fill").font(.headline).monospacedDigit().foregroundStyle(Color(Palette.texte))
+                        }
                     }
-                    JaugeBatterie(niveau: c.valeur)
-                    if !magasin.manquantes.isEmpty {
-                        Label("Lecture partielle", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Color(Palette.texteDoux))
-                    }
-                } else {
-                    Text("Aucun relevé").foregroundStyle(Color(Palette.texteDoux)).frame(minHeight: F.xl)
+                    Cellules(niveau: c?.valeur ?? 0)
                 }
+                .foregroundStyle(Color(Palette.texte))
+                .contentShape(.rect)
             }
-            .foregroundStyle(Color(Palette.texte))
-            .contentShape(.rect)
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(c.map { "Grosse batterie, charge \(Textes.nombre($0.valeur, max: 0)) %, \(Textes.age($0.date, long: true))" } ?? "Grosse batterie, aucune mesure")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("cartePack")
+            if liaison.voitureAllumee {
+                Button { direct = true } label: { Label("En direct", systemImage: "waveform.path.ecg") }.buttonStyle(BoutonPlein())
+            }
+        }
+        .carte()
+    }
+}
+
+private struct TuilesPack: View {
+    @Environment(Magasin.self) private var magasin
+    @Environment(Liaison.self) private var liaison
+
+    private func lue(_ g: Grandeur) -> Double? { liaison.manquantes.contains(g) ? nil : magasin.derniere(g)?.valeur }
+
+    var body: some View {
+        NavigationLink(value: Destination.detailPack) {
+            Grille {
+                let sante = liaison.manquantes.contains(.sante) ? nil : magasin.sante
+                Tuile(nom: "Santé", valeur: sante.map { Textes.valeur($0, .sante) } ?? "–") {
+                    Anneau(part: (sante ?? 0) / 100, epaisseur: F.xxs) { Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color(Palette.marque)) }.frame(width: F.l)
+                }
+                Tuile(.temperature, lue(.temperature).map { Textes.valeur($0, .temperature) })
+                let e = GrosseBatterie(seuils: magasin.seuils).ecartCellules(magasin.mesures)?.ecart
+                Tuile(nom: "Écart cellules", valeur: e.map { "\(Textes.nombre($0, max: 0)) mV" } ?? "–", icone: Grandeur.celluleMin.icone)
+            }
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func petit(_ nom: String, _ valeur: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(nom).font(.subheadline).foregroundStyle(Color(Palette.texteDoux))
-            Text(valeur ?? "Non lue").font(.title3.weight(.semibold)).monospacedDigit()
-        }
     }
 }
 
-private struct DerniereAlerte: View {
-    let alerte: Alerte
-    var body: some View {
-        NavigationLink(value: RacineVue.Destination.alertes) {
-            LigneAlerte(alerte: alerte).contentShape(.rect)
-        }.buttonStyle(.plain)
-    }
-}
+// MARK: Alertes
 
 struct LigneAlerte: View {
     let alerte: Alerte
     var body: some View {
-        let t = Textes.alerte(alerte)
-        HStack(alignment: .firstTextBaseline, spacing: F.s) {
-            Image(systemName: alerte.affichage.icone).foregroundStyle(Color(alerte.affichage.encre))
+        HStack(spacing: F.s) {
+            Image(systemName: alerte.affichage.icone).font(.title3).foregroundStyle(Color(alerte.affichage.encre)).frame(width: F.l)
             VStack(alignment: .leading, spacing: 2) {
-                Text(t.corps).foregroundStyle(Color(Palette.texte))
-                Text("Alerte envoyée \(Textes.age(alerte.date))").font(.footnote).foregroundStyle(Color(Palette.texteDoux))
+                Text(Textes.alerte(alerte).corps).font(.subheadline.weight(.medium)).foregroundStyle(Color(Palette.texte))
+                Text(Textes.age(alerte.date)).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
             Spacer(minLength: 0)
         }
-        .frame(minHeight: F.xl)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("alerte")
     }
 }
 
@@ -230,11 +361,9 @@ struct AlertesVue: View {
             if magasin.alertes.isEmpty {
                 ContentUnavailableView("Aucune alerte", systemImage: "bell")
             } else {
-                Groupe { ForEach(magasin.alertes) { LigneAlerte(alerte: $0) } }.padding(F.m)
+                LazyVStack(spacing: F.xs) { ForEach(magasin.alertes) { LigneAlerte(alerte: $0).carte(F.s, rayon: F.m) } }.padding(F.s)
             }
         }
-        .background(Color(Palette.fond))
-        .navigationTitle("Alertes")
-        .navigationBarTitleDisplayMode(.inline)
+        .ecran("Alertes")
     }
 }

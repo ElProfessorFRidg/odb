@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import VoltaCoeur
 
-/// Espacements, rayons et tailles de blocs : la suite de Fibonacci, rien d'autre.
+/// Espacements, rayons et tailles de blocs : la suite de Fibonacci.
 enum F {
     static let xxs: CGFloat = 5
     static let xs: CGFloat = 8
@@ -11,6 +11,7 @@ enum F {
     static let l: CGFloat = 34
     static let xl: CGFloat = 55
     static let xxl: CGFloat = 89
+    static let graphe: CGFloat = 233
 }
 
 extension Color {
@@ -46,27 +47,41 @@ extension Alerte {
     }
 }
 
-/// Grand chiffre, large comme sur un tableau de bord. L'unité reste plus petite, sur la même ligne.
-struct GrandChiffre: View {
-    let valeur: String
-    let unite: String
-    @ScaledMetric(relativeTo: .largeTitle) private var echelle: CGFloat = 1
-    var taille: CGFloat = F.xxl
-
-    var body: some View {
-        let t = min(taille * echelle, taille * 1.4)
-        HStack(alignment: .firstTextBaseline, spacing: F.xs) {
-            Text(valeur)
-                .font(.system(size: t, weight: .semibold).width(.expanded).monospacedDigit())
-                .contentTransition(.numericText())
-            Text(unite).font(.system(size: t * 0.382, weight: .medium))
+extension Grandeur {
+    var icone: String {
+        switch self {
+        case .tension12V, .tension12VVoiture: "minus.plus.batteryblock.fill"
+        case .charge: "battery.75percent"
+        case .sante: "heart.fill"
+        case .energie: "bolt.fill"
+        case .tensionPack: "powerplug.fill"
+        case .courantPack: "arrow.left.arrow.right"
+        case .temperature: "thermometer.medium"
+        case .celluleMin, .celluleMax: "square.grid.3x3.fill"
+        case .kilometrage: "road.lanes"
+        case .temperatureExterieure: "cloud.sun.fill"
+        case .cableBranche: "ev.plug.ac.type.2"
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.4)
     }
 }
 
-struct BoutonPrincipal: ButtonStyle {
+// MARK: Surfaces et boutons
+
+extension View {
+    func carte(_ marge: CGFloat = F.m, rayon: CGFloat = F.l) -> some View {
+        padding(marge).background(Color(Palette.surface), in: .rect(cornerRadius: rayon, style: .continuous))
+    }
+
+    func ecran(_ titre: String) -> some View {
+        background(Color(Palette.fond)).navigationTitle(titre).navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color(Palette.fond), for: .navigationBar)
+    }
+
+    /// Les formulaires natifs, aux couleurs de l'app.
+    func formulaire(_ titre: String) -> some View { scrollContentBackground(.hidden).ecran(titre) }
+}
+
+struct BoutonPlein: ButtonStyle {
     @Environment(\.isEnabled) private var actif
     func makeBody(configuration c: Configuration) -> some View {
         c.label
@@ -75,84 +90,236 @@ struct BoutonPrincipal: ButtonStyle {
             .padding(.horizontal, F.m)
             .frame(maxWidth: .infinity, minHeight: F.xl)
             .foregroundStyle(Color(actif ? Palette.surMarque : Palette.texteDoux))
-            .background(Color(actif ? Palette.marque : Palette.trait), in: .rect(cornerRadius: F.m))
-            .opacity(c.isPressed ? 0.8 : 1)
+            .background(Color(actif ? Palette.marqueVive : Palette.relief), in: .capsule)
+            .scaleEffect(c.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.2), value: c.isPressed)
     }
 }
 
-struct BoutonSecondaire: ButtonStyle {
+struct BoutonDoux: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         c.label
             .font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
             .padding(.horizontal, F.m)
             .frame(maxWidth: .infinity, minHeight: F.xl)
-            .foregroundStyle(Color(Palette.marque))
-            .background(RoundedRectangle(cornerRadius: F.m).strokeBorder(Color(Palette.marque), lineWidth: 2))
-            .contentShape(.rect)
-            .opacity(c.isPressed ? 0.6 : 1)
+            .foregroundStyle(Color(Palette.texte))
+            .background(Color(Palette.relief), in: .capsule)
+            .scaleEffect(c.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.2), value: c.isPressed)
     }
 }
 
-/// Une batterie dessinée comme celle de l'icône, remplie au niveau de charge.
-struct JaugeBatterie: View {
-    let niveau: Double
-    var hauteur: CGFloat = F.l
+/// Bouton rond de l'en-tête, avec un anneau de progression pendant une lecture.
+struct BoutonRond: View {
+    let icone: String
+    let nom: String
+    var plein = false
+    var progression: Double?
+    let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 3) {
-            GeometryReader { g in
-                let interieur = g.size.width - 2 * F.xs
-                RoundedRectangle(cornerRadius: F.s).strokeBorder(Color(Palette.marque), lineWidth: 3)
-                RoundedRectangle(cornerRadius: F.xxs)
-                    .fill(Color(Palette.marque))
-                    .frame(width: max(F.xs, interieur * min(max(niveau, 0), 100) / 100), height: g.size.height - 2 * F.xs)
-                    .offset(x: F.xs, y: F.xs)
-            }
-            Capsule().fill(Color(Palette.marque)).frame(width: F.xxs, height: hauteur * 0.382)
+        Button(action: action) {
+            Image(systemName: icone)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(Color(plein && progression == nil ? Palette.surMarque : plein ? Palette.marque : Palette.texte))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .frame(width: F.xl, height: F.xl)
+                .background(Color(plein && progression == nil ? Palette.marqueVive : Palette.surface), in: .circle)
+                .overlay {
+                    if let progression {
+                        Circle().inset(by: 2).trim(from: 0, to: max(0.03, progression))
+                            .stroke(Color(Palette.marque), style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                    }
+                }
         }
-        .frame(height: hauteur)
+        .buttonStyle(.plain)
+        .accessibilityLabel(nom)
+        .accessibilityValue(progression.map { "\(Int($0 * 100)) %" } ?? "")
+    }
+}
+
+/// Choix en pastilles, orange pour l'option active.
+struct Pastilles<T: Hashable>: View {
+    let titre: String
+    let choix: [(valeur: T, nom: String)]
+    @Binding var valeur: T
+    @Environment(\.dynamicTypeSize) private var taille
+
+    var body: some View {
+        Group {
+            if taille.isAccessibilitySize {
+                ScrollView(.horizontal, showsIndicators: false) { rangee(large: false) }
+            } else { rangee(large: true) }
+        }
+        .padding(F.xxs)
+        .background(Color(Palette.surface), in: .capsule)
+        .clipShape(.capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(titre)
+    }
+
+    private func rangee(large: Bool) -> some View {
+        HStack(spacing: F.xxs) {
+            ForEach(choix, id: \.valeur) { c in
+                let actif = c.valeur == valeur
+                Button { withAnimation(.snappy) { valeur = c.valeur } } label: {
+                    Text(c.nom)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, large ? F.xxs : F.s)
+                        .frame(maxWidth: large ? .infinity : nil, minHeight: 45)
+                        .foregroundStyle(Color(actif ? Palette.surMarque : Palette.texteDoux))
+                        .background { if actif { Capsule().fill(Color(Palette.marqueVive)) } }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(actif ? .isSelected : [])
+            }
+        }
+    }
+}
+
+// MARK: Graphiques
+
+/// Arc de 240 degrés, ouvert en bas. `de` et `a` vont de 0 à 1.
+struct Arc: Shape {
+    var de = 0.0
+    var a: Double
+    var animatableData: AnimatablePair<Double, Double> {
+        get { .init(de, a) }
+        set { (de, a) = (newValue.first, newValue.second) }
+    }
+
+    static func centre(_ r: CGRect) -> (CGPoint, CGFloat) {
+        let rayon = min(r.width / 2, r.height / 1.5)
+        return (CGPoint(x: r.midX, y: r.minY + rayon), rayon)
+    }
+
+    func path(in r: CGRect) -> Path {
+        let (c, rayon) = Self.centre(r)
+        return Path { $0.addArc(center: c, radius: rayon, startAngle: .degrees(150 + 240 * de), endAngle: .degrees(150 + 240 * a), clockwise: false) }
+    }
+}
+
+/// Jauge en arc avec zones colorées et curseur.
+struct JaugeArc: View {
+    /// Position de la valeur, de 0 à 1. `nil` : jauge vide.
+    let position: Double?
+    var depart = 0.0
+    let couleur: Color
+    var zones: [(de: Double, a: Double, couleur: Color)] = []
+    var epaisseur: CGFloat = F.m
+    @Environment(\.accessibilityReduceMotion) private var calme
+    @State private var visible = 0.0
+
+    var body: some View {
+        let p = min(max(visible, 0), 1)
+        ZStack {
+            ForEach(Array(zones.enumerated()), id: \.offset) { _, z in
+                Arc(de: z.de + 0.006, a: max(z.de + 0.006, z.a - 0.006)).stroke(z.couleur, style: StrokeStyle(lineWidth: F.xxs))
+            }
+            Group {
+                Arc(a: 1).stroke(Color(Palette.relief), style: StrokeStyle(lineWidth: epaisseur, lineCap: .round))
+                if position != nil {
+                    Arc(de: min(depart, p), a: max(depart, p)).stroke(couleur, style: StrokeStyle(lineWidth: epaisseur, lineCap: .round))
+                    Arc(de: p, a: p + 0.0001).stroke(Color(Palette.texte), style: StrokeStyle(lineWidth: epaisseur * 0.5, lineCap: .round))
+                }
+            }
+            .padding(zones.isEmpty ? 0 : epaisseur * 0.5 + F.s)
+        }
+        .padding((zones.isEmpty ? epaisseur : F.xxs) / 2)
+        .onAppear { visible = calme ? position ?? 0 : depart; animer() }
+        .onChange(of: position) { animer() }
+        .accessibilityHidden(true)
+    }
+
+    private func animer() { withAnimation(calme ? nil : .smooth(duration: 0.6)) { visible = position ?? 0 } }
+}
+
+/// Anneau fermé pour un pourcentage.
+struct Anneau<Centre: View>: View {
+    let part: Double
+    var couleur = Color(Palette.marque)
+    var epaisseur: CGFloat = F.xs
+    @ViewBuilder let centre: Centre
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color(Palette.relief), lineWidth: epaisseur)
+            Circle().trim(from: 0, to: min(max(part, 0), 1)).stroke(couleur, style: StrokeStyle(lineWidth: epaisseur, lineCap: .round)).rotationEffect(.degrees(-90))
+            centre
+        }
+        .padding(epaisseur / 2)
+    }
+}
+
+/// La grosse batterie, en dix cellules qui se remplissent.
+struct Cellules: View {
+    let niveau: Double
+    var body: some View {
+        HStack(spacing: F.xxs) {
+            HStack(spacing: F.xxs) {
+                ForEach(0..<10, id: \.self) { i in
+                    let part = min(max(niveau / 10 - Double(i), 0), 1)
+                    GeometryReader { g in
+                        RoundedRectangle(cornerRadius: F.xs, style: .continuous).fill(Color(Palette.relief))
+                            .overlay(alignment: .bottom) { Rectangle().fill(Color(Palette.marqueVive)).frame(height: g.size.height * part) }
+                            .clipShape(.rect(cornerRadius: F.xs, style: .continuous))
+                    }
+                }
+            }
+            Capsule().fill(Color(niveau >= 100 ? Palette.marqueVive : Palette.relief)).frame(width: F.xxs, height: F.m)
+        }
+        .frame(height: F.xl)
         .accessibilityHidden(true)
     }
 }
 
-/// Une ligne « nom, valeur » qui passe sur deux lignes quand le texte est très grand.
-struct LigneValeur: View {
+/// Petite carte : une icône ou un dessin, un nombre, un nom.
+struct Tuile<Dessin: View>: View {
     let nom: String
-    var detail: String?
     let valeur: String
-    @Environment(\.dynamicTypeSize) private var taille
+    @ViewBuilder let dessin: Dessin
 
     var body: some View {
-        let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: F.xxs)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-        d {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(nom).foregroundStyle(Color(Palette.texte))
-                if let detail { Text(detail).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) }
+        VStack(alignment: .leading, spacing: F.xs) {
+            dessin.frame(height: F.l)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(valeur).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Color(Palette.texte)).contentTransition(.numericText())
+                Text(nom).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
-            if !taille.isAccessibilitySize { Spacer(minLength: F.s) }
-            Text(valeur).fontWeight(.semibold).monospacedDigit().foregroundStyle(Color(Palette.texte))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, minHeight: F.xl, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .carte(F.s, rayon: F.m)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(nom)
+        .accessibilityValue(valeur)
     }
 }
 
-struct Separateur: View {
-    var body: some View { Rectangle().fill(Color(Palette.trait)).frame(height: 1).accessibilityHidden(true) }
+extension Tuile where Dessin == IconeTuile {
+    init(_ g: Grandeur, _ valeur: String?) { self.init(nom: Textes.nom(g), valeur: valeur ?? "–") { IconeTuile(nom: g.icone) } }
+    init(nom: String, valeur: String, icone: String) { self.init(nom: nom, valeur: valeur) { IconeTuile(nom: icone) } }
 }
 
-/// Des lignes séparées par des filets, sur une surface commune.
-struct Groupe<Contenu: View>: View {
-    var titre: String?
-    @ViewBuilder let contenu: Contenu
+struct IconeTuile: View {
+    let nom: String
     var body: some View {
-        VStack(alignment: .leading, spacing: F.xs) {
-            if let titre { Text(titre).font(.headline).foregroundStyle(Color(Palette.texte)).accessibilityAddTraits(.isHeader) }
-            VStack(alignment: .leading, spacing: 0) { contenu }
-                .padding(.horizontal, F.m)
-                .padding(.vertical, F.xs)
-                .background(Color(Palette.surface), in: .rect(cornerRadius: F.m))
-        }
+        Image(systemName: nom).font(.title3).foregroundStyle(Color(Palette.marque)).frame(height: F.l).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// Grille de tuiles : trois par ligne, deux puis une quand le texte grandit.
+struct Grille<Contenu: View>: View {
+    var colonnes = 3
+    @ViewBuilder let contenu: Contenu
+    @Environment(\.dynamicTypeSize) private var taille
+    var body: some View {
+        let n = taille.isAccessibilitySize ? 1 : taille > .xLarge ? min(2, colonnes) : colonnes
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: F.s), count: n), spacing: F.s) { contenu }
     }
 }

@@ -17,6 +17,7 @@ enum Periode: String, CaseIterable {
         let d = Date().addingTimeInterval(-duree)
         return m.filter { $0.date >= d }
     }
+    static let choix = allCases.map { (valeur: $0, nom: $0.rawValue) }
 }
 
 /// Courbe d'une grandeur. Un trou reste un trou. Un appui donne la valeur, la date et la source.
@@ -25,7 +26,9 @@ struct CourbeVue: View {
     let grandeur: Grandeur
     let periode: Periode
     var incertaines: Set<UUID> = []
-    var reperes: [(valeur: Double, nom: String, couleur: Teinte)] = []
+    /// Bandes de couleur derrière la courbe.
+    var zones: [(de: Double, a: Double, couleur: Color)] = []
+    var repere: Double?
     var trou: TimeInterval = 2.5 * 86400
     @State private var choix: Date?
 
@@ -34,39 +37,44 @@ struct CourbeVue: View {
         return mesures.min { abs($0.date.timeIntervalSince(choix)) < abs($1.date.timeIntervalSince(choix)) }
     }
 
+    /// Au plus 233 points : au-delà, l'écran ne les distingue plus. Chaque groupe garde sa mesure médiane, une vraie mesure.
+    private var points: [Mesure] {
+        let sures = mesures.filter { !incertaines.contains($0.id) }
+        guard sures.count > 233 else { return sures }
+        let pas = (sures.count + 232) / 233
+        return stride(from: 0, to: sures.count, by: pas).map { i in
+            let g = sures[i..<min(i + pas, sures.count)].sorted { $0.valeur < $1.valeur }
+            return g[g.count / 2]
+        }.sorted { $0.date < $1.date }
+    }
+
     private var domaine: ClosedRange<Double> {
-        let v = mesures.map(\.valeur) + reperes.map(\.valeur)
+        let v = mesures.map(\.valeur) + [repere].compactMap { $0 }
         guard let a = v.min(), let b = v.max() else { return 0...1 }
-        let marge = max((b - a) * 0.13, grandeur == .tension12V ? 0.05 : 1)
+        if grandeur == .tension12V { return min(a - 0.1, 12.1)...max(b + 0.1, 12.8) }
+        if grandeur == .charge { return 0...100 }
+        let marge = max((b - a) * 0.13, 1)
         return (a - marge)...(b + marge)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: F.xs) {
-            entete
-            if mesures.isEmpty {
-                Text("Aucune mesure sur cette période").foregroundStyle(Color(Palette.texteDoux))
-                    .frame(maxWidth: .infinity, minHeight: 233)
-            } else {
-                graphique.frame(height: 233)
-            }
-        }
-    }
-
-    /// Le point choisi, sinon le plus récent : la ligne ne change pas de hauteur.
-    private var entete: some View {
-        Group {
+        VStack(alignment: .leading, spacing: F.s) {
             if let m = choisie ?? mesures.last {
+                // Le point choisi, sinon le plus récent : la ligne garde sa place.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) { valeur(m); Spacer(); provenance(m) }
                     VStack(alignment: .leading, spacing: 2) { valeur(m); provenance(m) }
                 }
+                graphique.frame(height: F.graphe)
+            } else {
+                ContentUnavailableView("Aucune mesure", systemImage: "chart.xyaxis.line").frame(height: F.graphe)
             }
         }
+        .carte()
     }
 
     private func valeur(_ m: Mesure) -> some View {
-        Text(Textes.valeur(m.valeur, grandeur)).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Color(Palette.texte))
+        Text(Textes.valeur(m.valeur, grandeur)).font(.title.weight(.bold)).monospacedDigit().foregroundStyle(Color(Palette.texte))
     }
 
     private func provenance(_ m: Mesure) -> some View {
@@ -75,42 +83,40 @@ struct CourbeVue: View {
     }
 
     private var graphique: some View {
-        let sures = mesures.filter { !incertaines.contains($0.id) }
-        let segments = Courbe.segments(sures.map { (date: $0.date, valeur: $0.valeur) }, trou: trou)
+        let d = domaine
+        let segments = Courbe.segments(points.map { (date: $0.date, valeur: $0.valeur) }, trou: max(trou, (periode.duree ?? 0) / 60))
         return Chart {
-            ForEach(reperes, id: \.nom) { r in
-                RuleMark(y: .value("Seuil", r.valeur))
-                    .foregroundStyle(Color(r.couleur))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
-                    .annotation(position: .top, alignment: .leading, spacing: 2) {
-                        Text(r.nom).font(.caption.weight(.medium)).foregroundStyle(Color(r.couleur))
-                    }
+            ForEach(Array(zones.enumerated()), id: \.offset) { _, z in
+                let bas = max(z.de, d.lowerBound), haut = min(z.a, d.upperBound)
+                if haut > bas { RectangleMark(yStart: .value("De", bas), yEnd: .value("À", haut)).foregroundStyle(z.couleur.opacity(0.13)) }
+            }
+            if let repere {
+                RuleMark(y: .value("Garantie", repere)).foregroundStyle(Color(Affichage12V.surveiller.encre)).lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
+                    .annotation(position: .top, alignment: .leading) { Text("Garantie").font(.caption.weight(.semibold)).foregroundStyle(Color(Affichage12V.surveiller.encre)) }
             }
             ForEach(Array(segments.enumerated()), id: \.offset) { i, s in
                 ForEach(s, id: \.date) { p in
+                    AreaMark(x: .value("Date", p.date), yStart: .value("Bas", d.lowerBound), yEnd: .value("Valeur", p.valeur), series: .value("Partie", i))
+                        .foregroundStyle(LinearGradient(colors: [Color(Palette.marqueVive).opacity(0.34), Color(Palette.marqueVive).opacity(0)], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Date", p.date), y: .value("Valeur", p.valeur), series: .value("Partie", i))
                         .foregroundStyle(Color(Palette.marque))
-                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                 }
-                if s.count == 1 {
-                    PointMark(x: .value("Date", s[0].date), y: .value("Valeur", s[0].valeur)).foregroundStyle(Color(Palette.marque)).symbolSize(34)
-                }
+                .interpolationMethod(.monotone)
+                if s.count == 1 { PointMark(x: .value("Date", s[0].date), y: .value("Valeur", s[0].valeur)).foregroundStyle(Color(Palette.marque)).symbolSize(55) }
             }
             ForEach(mesures.filter { incertaines.contains($0.id) }) { m in
-                PointMark(x: .value("Date", m.date), y: .value("Valeur", m.valeur))
-                    .symbol(.circle.strokeBorder(lineWidth: 2))
-                    .foregroundStyle(Color(Palette.texteDoux))
+                PointMark(x: .value("Date", m.date), y: .value("Valeur", m.valeur)).symbol(.circle.strokeBorder(lineWidth: 2)).foregroundStyle(Color(Palette.texteDoux))
             }
             if let m = choisie {
                 RuleMark(x: .value("Date", m.date)).foregroundStyle(Color(Palette.texteDoux)).lineStyle(StrokeStyle(lineWidth: 1))
-                PointMark(x: .value("Date", m.date), y: .value("Valeur", m.valeur)).foregroundStyle(Color(Palette.marque)).symbolSize(144)
+                PointMark(x: .value("Date", m.date), y: .value("Valeur", m.valeur)).foregroundStyle(Color(Palette.texte)).symbolSize(144)
             }
         }
-        .chartYScale(domain: domaine)
+        .chartYScale(domain: d)
         .chartXSelection(value: $choix)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine().foregroundStyle(Color(Palette.trait))
                 AxisValueLabel(format: periode == .an || periode == .tout ? .dateTime.month(.abbreviated) : .dateTime.day().month(.abbreviated))
                     .foregroundStyle(Color(Palette.texteDoux))
             }
@@ -118,25 +124,16 @@ struct CourbeVue: View {
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { v in
                 AxisGridLine().foregroundStyle(Color(Palette.trait))
-                AxisValueLabel {
-                    if let d = v.as(Double.self) { Text(Textes.nombre(d, max: 1)).monospacedDigit().foregroundStyle(Color(Palette.texteDoux)) }
-                }
+                AxisValueLabel { if let x = v.as(Double.self) { Text(Textes.nombre(x, max: 1)).monospacedDigit().foregroundStyle(Color(Palette.texteDoux)) } }
             }
         }
         .accessibilityLabel(resume)
+        .accessibilityIdentifier("courbe")
     }
 
     private var resume: String {
         let v = mesures.map(\.valeur)
         guard let a = v.min(), let b = v.max(), let d = mesures.last else { return "Courbe vide" }
         return "\(Textes.nom(grandeur)), \(mesures.count) mesures, de \(Textes.valeur(a, grandeur)) à \(Textes.valeur(b, grandeur)), dernière \(Textes.valeur(d.valeur, grandeur)) \(Textes.age(d.date, long: true))"
-    }
-}
-
-struct ChoixPeriode: View {
-    @Binding var periode: Periode
-    var body: some View {
-        Picker("Période", selection: $periode) { ForEach(Periode.allCases, id: \.self) { Text($0.rawValue) } }
-            .pickerStyle(.segmented)
     }
 }
