@@ -27,7 +27,7 @@ Pour une mise à jour, installe la nouvelle version par-dessus l'ancienne. Ne su
 2. Accepte le Bluetooth, puis choisis `IOS-Vlink`. Ce choix se fait une seule fois.
 3. Mets le contact (READY) pour lire aussi la grosse batterie. Le relevé part seul et dure quelques secondes.
 4. Accepte les notifications : c'est par là qu'arrivent les alertes.
-5. Si l'app demande « À l'arrêt depuis plus de 2 h ? », réponds franchement. Seule une tension au repos dit quelque chose de la batterie.
+5. Si l'app demande « Éteinte depuis 2 h ? », réponds franchement. Seule une tension au repos dit quelque chose de la batterie.
 
 Le meilleur moment pour juger la 12 V est le matin, avant d'ouvrir la voiture. Il faut 14 jours de relevés pour que la tendance apparaisse.
 

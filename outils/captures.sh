@@ -52,11 +52,11 @@ captures() {
     for D in faible aConfirmer vide; do capture "etat-$D-$A" -demo $D -apparence $A; done
     capture "boitier-endormi-$A" -demo bonne -etat endormi -apparence $A
     capture "detail12V-faible-$A" -demo faible -ecran detail12V -apparence $A
+    for E in diagnostic etalonnage rapport remplacement boitiers importation; do capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
+    capture "alertes-$A" -demo faible -ecran alertes -apparence $A
   done
   for D in surveiller urgent enCharge anciennes partielle; do capture "etat-$D-sombre" -demo $D -apparence sombre; done
   for B in aucun recherche lecture horsDePortee bluetoothCoupe autorisationRefusee voitureMuette; do capture "boitier-$B-sombre" -demo bonne -etat $B -apparence sombre; done
-  for E in diagnostic etalonnage rapport remplacement boitiers importation; do capture "$E-sombre" -demo bonne -ecran $E -apparence sombre; done
-  capture alertes-sombre -demo faible -ecran alertes -apparence sombre
   for G in extra-extra-extra-large accessibility-extra-large; do
     xcrun simctl ui "$T" content_size $G
     for E in accueil detail12V detailPack historique saisie reglages; do ATTENTE=5 capture "texte-$G-$E" -demo bonne -ecran $E -apparence sombre; done

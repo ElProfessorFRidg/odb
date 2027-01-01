@@ -144,7 +144,7 @@ private struct Carte12V: View {
                     age
                     charge
                 } else {
-                    ZStack {
+                    ZStack(alignment: .top) {
                         jauge
                         VStack {
                             HStack(alignment: .top) { Text("12 V").font(.headline); Spacer(); tendance }
@@ -153,7 +153,7 @@ private struct Carte12V: View {
                             HStack(spacing: F.s) { age; charge }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: 165)
                         }
                     }
-                    .frame(height: 199)
+                    .frame(height: taille > .xLarge ? 215 : 199)
                 }
                 let jours = magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) })
                 if courbe, jours.count > 1 { MiniCourbe(points: jours).frame(height: F.l) }
