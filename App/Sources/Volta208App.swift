@@ -20,7 +20,7 @@ struct Volta208App: App {
                 .tint(Color(Palette.marque))
                 .preferredColorScheme(appli.options.theme ?? theme.schema)
         }
-        .onChange(of: phase, initial: true) { appli.premierPlan(phase == .active) }
+        .onChange(of: phase, initial: true) { appli.premierPlan(phase == .active, visible: phase != .background) }
     }
 }
 
@@ -73,10 +73,11 @@ final class Appli {
 
     private var horloge: Task<Void, Never>?
     private var auPremierPlan = false
-    func premierPlan(_ oui: Bool) {
-        auPremierPlan = oui
-        vrai?.liaison.premierPlan(oui)
-        essai?.liaison.premierPlan(oui)
+    /// Le centre de contrôle ou une alerte rendent l'app inactive sans la cacher : le boîtier reste relié.
+    func premierPlan(_ oui: Bool, visible: Bool) {
+        auPremierPlan = visible
+        vrai?.liaison.premierPlan(visible)
+        essai?.liaison.premierPlan(visible)
         vrai?.suivi.premierPlan(oui)
         horloge?.cancel()
         guard oui else { return }

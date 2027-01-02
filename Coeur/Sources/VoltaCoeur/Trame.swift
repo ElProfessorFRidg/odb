@@ -123,13 +123,15 @@ public struct LecteurEcoute: Sendable {
     }
 
     /// Le relevé quand on n'a pas le droit de questionner : la tension du boîtier, puis ce que la voiture diffuse. Le reste manque, sans être compté comme un échec.
-    public static func relever(_ b: some Boitier, seuils: Seuils = Seuils(), contexte: Contexte? = nil, maintenant: Date = Date(),
+    public static func relever(_ b: some Boitier, rapide: Bool = false, seuils: Seuils = Seuils(), contexte: Contexte? = nil, maintenant: Date = Date(),
+                               premiere: @Sendable (Mesure) async -> Void = { _ in },
                                progression: @Sendable (Double) async -> Void = { _ in }) async throws -> Releve {
         var r = Releve()
         let id = UUID()
         let t = try await Lecteur().tension(b)
         r.mesures.append(Mesure(date: maintenant, source: b.source, grandeur: .tension12V, brute: t.brute, valeur: t.valeur, releve: id, contexte: contexte))
-        guard t.valeur > seuils.enCharge else { return r }
+        await premiere(r.mesures[0])
+        guard t.valeur > seuils.enCharge, !rapide else { return r }
         do {
             var l = LecteurEcoute()
             try await l.preparer(b)

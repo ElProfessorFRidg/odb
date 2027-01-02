@@ -48,7 +48,7 @@ final class ParcoursTests: XCTestCase {
         accord.tap()
         XCTAssertTrue(accord.waitForNonExistence(timeout: attente))
         XCTAssertTrue(accueil12V(app, "12,1 volts").waitForExistence(timeout: attente))
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Grosse batterie, charge 72'")).firstMatch.exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Grosse batterie, charge 72'")).firstMatch.waitForExistence(timeout: attente))
         photo("parcours-2-releve")
 
         // Confirmée au repos, la tension basse déclenche une alerte.
@@ -356,6 +356,55 @@ final class ParcoursTests: XCTestCase {
         photo("releve-3-comparaison")
     }
 
+    /// Le boîtier dit la même chose partout, et ouvrir sa page ne change rien.
+    @MainActor func test9Boitier() throws {
+        func verifier(_ app: XCUIApplication, _ etat: String, _ nom: String) {
+            let statut = app.descendants(matching: .any).matching(identifier: "statut").firstMatch
+            let attendu = expectation(for: NSPredicate(format: "label == %@", etat), evaluatedWith: statut)
+            XCTAssertTrue(XCTWaiter().wait(for: [attendu], timeout: attente) == .completed, "Accueil : « \(statut.label) » au lieu de « \(etat) »")
+            photo("boitier-\(nom)-1-accueil")
+            app.buttons["Réglages"].tap()
+            let ligne = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'IOS-Vlink'")).firstMatch
+            XCTAssertTrue(ligne.waitForExistence(timeout: attente))
+            XCTAssertTrue(ligne.label.contains(etat), "Réglages : « \(ligne.label) » au lieu de « \(etat) »")
+            ligne.tap()
+            XCTAssertTrue(app.buttons["Changer de boîtier"].waitForExistence(timeout: attente))
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'statut' AND label == %@", etat)).firstMatch.exists, "La page du boîtier ne dit pas « \(etat) »")
+            sleep(1)
+            photo("boitier-\(nom)-2-page")
+            // Chercher un autre boîtier, puis renoncer.
+            app.buttons["Changer de boîtier"].tap()
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'IOS-Vlink'")).firstMatch.waitForExistence(timeout: attente))
+            app.buttons["Fermer"].tap()
+            XCTAssertTrue(ligne.waitForExistence(timeout: attente))
+            XCTAssertTrue(ligne.label.contains(etat), "Réglages, après la recherche : « \(ligne.label) »")
+            app.buttons["Accueil"].tap()
+            XCTAssertEqual(statut.label, etat)
+        }
+        func relier(_ app: XCUIApplication) {
+            app.buttons["Connecter mon boîtier"].tap()
+            let b = app.buttons.matching(NSPredicate(format: "label CONTAINS 'IOS-Vlink'")).firstMatch
+            XCTAssertTrue(b.waitForExistence(timeout: attente))
+            b.tap()
+            let accord = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Autoriser"]
+            if accord.waitForExistence(timeout: 8) { accord.tap() }
+        }
+        let normal = lancer(base: "boitier", "-scenario", "normal")
+        relier(normal)
+        verifier(normal, "Connecté", "relie")
+        normal.terminate()
+
+        // Voiture endormie : la consigne reste en place pendant le nouvel essai.
+        let muette = lancer(base: "muette", "-scenario", "sansReponse")
+        relier(muette)
+        verifier(muette, "Voiture endormie", "muette")
+        muette.buttons["Réessayer"].tap()
+        photo("boitier-muette-3-reprise")
+        sleep(5)
+        XCTAssertTrue(muette.staticTexts["Mets le contact"].exists, "Le nouvel essai ne finit pas")
+        XCTAssertEqual(muette.descendants(matching: .any).matching(identifier: "statut").firstMatch.label, "Voiture endormie")
+    }
+
     /// Le labo : le vrai moteur de scripts, sur la voiture simulée.
     @MainActor func test8Labo() throws {
         let app = lancer("-demo", "bonne", "-ecran", "labo", "-apparence", "sombre")
@@ -452,7 +501,7 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test3Accessibilite() throws {
         continueAfterFailure = true
         for theme in ["sombre", "clair"] {
-            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage", "trajets", "trajet", "exportTrajets", "reglagesTrajets", "releves"] {
+            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage", "trajets", "trajet", "exportTrajets", "reglagesTrajets", "releves", "boitiers", "labo"] {
                 let app = lancer("-demo", "faible", "-ecran", ecran, "-apparence", theme)
                 XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: attente), "\(ecran) reste vide")
                 sleep(1)

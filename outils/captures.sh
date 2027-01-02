@@ -48,7 +48,7 @@ captures() {
   ATTENTE=13 capture prechauffage -demo bonne
   rm "$S/prechauffage.png"
   for A in sombre clair; do
-    for E in accueil trajets reglagesTrajets detail12V detailPack historique historiquePack saisie reglages seuils releves; do capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
+    for E in accueil trajets reglagesTrajets detail12V detailPack historique historiquePack saisie reglages seuils releves labo; do capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
     ATTENTE=8 capture "direct-$A" -demo bonne -ecran direct -apparence $A
     for D in faible aConfirmer vide; do capture "etat-$D-$A" -demo $D -apparence $A; done
     for E in trajet couper exportTrajets; do ATTENTE=6 capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
@@ -60,10 +60,11 @@ captures() {
     capture "alertes-$A" -demo faible -ecran alertes -apparence $A
   done
   for D in surveiller urgent enCharge anciennes partielle; do capture "etat-$D-sombre" -demo $D -apparence sombre; done
-  for B in aucun recherche lecture horsDePortee bluetoothCoupe autorisationRefusee voitureMuette; do capture "boitier-$B-sombre" -demo bonne -etat $B -apparence sombre; done
+  for B in aucun recherche connexion lecture attente horsDePortee bluetoothCoupe autorisationRefusee voitureMuette; do capture "boitier-$B-sombre" -demo bonne -etat $B -apparence sombre; done
+  for B in aucun connexion lecture attente horsDePortee endormi; do capture "page-$B-sombre" -demo bonne -etat $B -ecran boitiers -apparence sombre; done
   for G in extra-extra-extra-large accessibility-extra-large; do
     xcrun simctl ui "$T" content_size $G
-    for E in accueil trajets trajet reglagesTrajets detail12V detailPack historique saisie reglages direct releves; do ATTENTE=5 capture "texte-$G-$E" -demo bonne -ecran $E -apparence sombre; done
+    for E in accueil trajets trajet reglagesTrajets detail12V detailPack historique saisie reglages direct releves boitiers labo; do ATTENTE=5 capture "texte-$G-$E" -demo bonne -ecran $E -apparence sombre; done
   done
   xcrun simctl ui "$T" content_size large
   etape "$(ls "$S" | wc -l | tr -d ' ') captures"
@@ -105,12 +106,15 @@ apercu() {
   for E in trajet couper exportTrajets; do ATTENTE=6 capture "$E-sombre" -demo bonne -ecran $E -apparence sombre; done
   for E in accueil trajets trajet detail12V direct; do ATTENTE=5 capture "$E-clair" -demo bonne -ecran $E -apparence clair; done
   for D in surveiller faible aConfirmer vide enCharge anciennes; do capture "etat-$D-sombre" -demo $D -apparence sombre; done
-  for B in lecture endormi; do capture "boitier-$B-sombre" -demo bonne -etat $B -apparence sombre; done
+  for B in connexion lecture endormi; do capture "boitier-$B-sombre" -demo bonne -etat $B -apparence sombre; done
+  for B in aucun connexion attente; do capture "page-$B-sombre" -demo bonne -etat $B -ecran boitiers -apparence sombre; done
+  capture labo-sombre -demo bonne -ecran labo -apparence sombre
   xcrun simctl ui "$T" content_size accessibility-extra-large
   for E in accueil trajets trajet direct; do capture texte-$E -demo bonne -ecran $E -apparence sombre; done
   xcrun simctl ui "$T" content_size large
   teste RenduTests/testRendus
   teste test7TableauDeBord
+  teste test9Boitier
   filmer lancement lancement
   filmer direct lancement -ecran direct
   filmer visite teste test0Visite
@@ -123,7 +127,7 @@ teste RenduTests/testRendus || ECHEC=1
 teste RenduTests/testValeursSansBoitier || ECHEC=1
 [ "$PARTIE" = trajets ] || teste test1Parcours || ECHEC=1
 teste test4Trajet || ECHEC=1
-[ "$PARTIE" = trajets ] || teste test7TableauDeBord || ECHEC=1
+if [ "$PARTIE" != trajets ]; then for N in test7TableauDeBord test8Labo test9Boitier; do teste $N || ECHEC=1; done; fi
 # L'iPhone redémarre : rien ne doit se perdre.
 xcrun simctl shutdown "$T" && xcrun simctl bootstatus "$T" -b > /dev/null
 etape "redémarré"

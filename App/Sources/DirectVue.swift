@@ -184,7 +184,7 @@ private struct Compteur: View {
                     Label { Text("\(Textes.nombre(abs(p), max: 0)) kW").font(.large(.title3)) } icon: { Image(systemName: rend ? "arrow.down.left" : "arrow.up.right").font(.headline.weight(.bold)).contentTransition(.symbolEffect(.replace)) }
                         .foregroundStyle(Color(rend ? Affichage12V.enCharge.encre : Palette.marque)).padding(.top, F.s)
                 } else {
-                    Label(etat.texte, systemImage: etat.icone).font(.headline).foregroundStyle(Color(Palette.texteDoux)).padding(.top, F.s)
+                    StatutBoitier().font(.headline).padding(.top, F.s)
                 }
             }
             .offset(y: -F.m)

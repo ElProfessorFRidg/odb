@@ -135,7 +135,8 @@ final class Vgate: NSObject, Boitier {
         if lecture?.isNotifying == true, ecriture != nil { return }
         try await attendreReponse(10) { self.decouverte = $0; appareil.discoverServices(nil) }
 
-        for (e, l) in canaux(appareil) {
+        let fin = ContinuousClock.now + .seconds(12)
+        for (e, l) in canaux(appareil) where ContinuousClock.now < fin {
             (ecriture, lecture) = (e, l)
             do {
                 if !l.isNotifying { try await attendreReponse(5) { self.abonnement = $0; appareil.setNotifyValue(true, for: l) } }

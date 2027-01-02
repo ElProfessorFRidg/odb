@@ -53,7 +53,7 @@ struct AccueilVue: View {
             }
         }
         .sheet(isPresented: $saisie) { SaisieVue() }
-        .sheet(isPresented: $boitiers) { ChoixBoitierVue() }
+        .sheet(isPresented: $boitiers) { BoitierVue() }
         .fullScreenCover(isPresented: $direct) { DirectVue() }
         .task {
             switch appli.options.ecran {
@@ -68,24 +68,16 @@ struct AccueilVue: View {
     private var aConfirmer: Trajet? { suivi.enCours == nil ? suivi.trajets.first.flatMap { $0.verdict == .aConfirmer ? $0 : nil } : nil }
 
     /// Une consigne ou une question resserre la carte de la voiture : tout reste visible sans défiler.
-    private var bande: Bool { magasin.aConfirmer != nil || suivi.enCours != nil || aConfirmer != nil || suivi.bloque || [.endormi, .voitureMuette, .bluetoothCoupe, .autorisationRefusee, .aucun].contains(liaison.etat) }
+    private var bande: Bool { magasin.aConfirmer != nil || suivi.enCours != nil || aConfirmer != nil || suivi.bloque || liaison.reprend || liaison.etat.bloque || liaison.etat == .aucun }
 
     private var entete: some View {
         Entete(titre: "e-208") {
-            HStack(spacing: F.xxs) {
-                Image(systemName: appli.demo ? "play.circle" : liaison.etat.icone).symbolEffect(.variableColor.iterative, isActive: liaison.occupe)
-                    .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(Color(appli.demo || liaison.etat != .connecte ? Palette.texteDoux : Affichage12V.bonne.encre))
-                Text(appli.demo ? "Démo" : liaison.etat.texte).foregroundStyle(Color(Palette.texteDoux)).contentTransition(.opacity)
-            }
-            .font(.footnote.weight(.semibold))
-            .lineLimit(1)
-            .accessibilityElement(children: .combine)
+            StatutBoitier().font(.footnote.weight(.semibold))
         } boutons: {
             if liaison.nom != nil || suivi.enCours != nil { BoutonRond(icone: "gauge.with.needle.fill", nom: "En direct") { direct = true } }
             BoutonRond(icone: "plus", nom: "Saisir une tension") { saisie = true }
             if liaison.nom != nil {
-                BoutonRond(icone: "arrow.clockwise", nom: "Faire un relevé", plein: true, progression: liaison.occupe ? liaison.progression : nil, action: liaison.relever)
+                BoutonRond(icone: "arrow.clockwise", nom: "Faire un relevé", plein: true, occupe: liaison.occupe, progression: liaison.part, action: liaison.relever)
             }
         }
     }
@@ -98,6 +90,21 @@ private struct Consigne: View {
     @Binding var boitiers: Bool
 
     var body: some View {
+        if liaison.reprend { reprise.transition(.opacity) } else { geste.transition(.opacity) }
+    }
+
+    /// Un nouvel essai garde la même place, et montre où il en est.
+    private var reprise: some View {
+        VStack(alignment: .leading, spacing: F.s) {
+            StatutBoitier().font(.body.weight(.semibold))
+            Avancee(part: liaison.part)
+        }
+        .padding(.horizontal, F.xxs)
+        .frame(maxWidth: .infinity, minHeight: F.xl, alignment: .leading)
+        .carte(F.s, rayon: F.l)
+    }
+
+    @ViewBuilder private var geste: some View {
         switch liaison.etat {
         case .aucun: Button { boitiers = true } label: { Label("Connecter mon boîtier", systemImage: "powerplug.fill") }.buttonStyle(BoutonPlein())
         case .endormi: bande("powerplug.fill", "Rebranche le boîtier", "Réessayer", liaison.relever)
@@ -105,7 +112,7 @@ private struct Consigne: View {
         case .bluetoothCoupe: bande("antenna.radiowaves.left.and.right.slash", "Active le Bluetooth", nil, {})
         case .autorisationRefusee:
             bande("lock.fill", "Bluetooth refusé", "Autoriser") { if let u = URL(string: UIApplication.openSettingsURLString) { ouvrir(u) } }
-        case .recherche, .connecte, .attente, .lecture, .horsDePortee: EmptyView()
+        case .recherche, .connexion, .connecte, .attente, .lecture, .horsDePortee: EmptyView()
         }
     }
 

@@ -35,6 +35,8 @@ Pour une mise à jour, installe la nouvelle version par-dessus l'ancienne. Ne su
 4. Accepte les notifications : c'est par là qu'arrivent les alertes.
 5. Si l'app demande « Éteinte depuis 2 h ? », réponds franchement. Seule une tension au repos dit quelque chose de la batterie.
 
+L'état du boîtier est le même sur tous les écrans. **En veille** veut dire que l'app l'a libéré après le relevé : il se reconnecte seul, ou dès que tu touches le bouton rond. Pour en changer : Réglages, touche le boîtier.
+
 Le meilleur moment pour juger la 12 V est le matin, avant d'ouvrir la voiture. Il faut 14 jours de relevés pour que la tendance apparaisse.
 
 ## 4. Activer les trajets

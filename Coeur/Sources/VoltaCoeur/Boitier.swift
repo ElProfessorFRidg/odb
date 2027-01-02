@@ -13,8 +13,8 @@ public protocol Boitier: Sendable {
 
 /// Ce que l'app montre de la liaison avec le boîtier.
 public enum EtatBoitier: String, CaseIterable, Sendable {
-    /// `attente` : l'app a libéré le boîtier après un relevé et le retrouvera seule.
-    case aucun, recherche, connecte, attente, lecture, horsDePortee, endormi, bluetoothCoupe, autorisationRefusee, voitureMuette
+    /// `connexion` : le boîtier est connu, l'app l'appelle. `attente` : l'app l'a libéré après un relevé et le retrouvera seule.
+    case aucun, recherche, connexion, connecte, attente, lecture, horsDePortee, endormi, bluetoothCoupe, autorisationRefusee, voitureMuette
 }
 
 public struct Releve: Sendable {
@@ -36,8 +36,10 @@ public struct Lecteur: Sendable {
 
     /// Lit d'abord la tension du boîtier, avant tout échange avec la voiture. En automatique (`complet` absent), une tension
     /// sans recharge veut dire voiture éteinte : on s'arrête là, pour ne pas la garder éveillée. Une lecture partielle garde
-    /// ce qui a été lu.
-    public func relever(_ b: some Boitier, complet: Bool? = nil, seuils: Seuils = Seuils(), contexte: Contexte? = nil, maintenant: Date = Date(),
+    /// ce qui a été lu. La tension est rendue tout de suite, le reste à la fin. Jamais plus de `maximum` secondes de questions.
+    /// `rapide` : voiture allumée, la tension suffit, le tableau de bord lira le reste. `chaud` : le boîtier sort d'un relevé, inutile de le redémarrer.
+    public func relever(_ b: some Boitier, complet: Bool? = nil, rapide: Bool = false, chaud: Bool = false, maximum: TimeInterval = 15, seuils: Seuils = Seuils(), contexte: Contexte? = nil, maintenant: Date = Date(),
+                        premiere: @Sendable (Mesure) async -> Void = { _ in },
                         progression: @Sendable (Double) async -> Void = { _ in }) async throws -> Releve {
         var r = Releve()
         let id = UUID()
@@ -48,26 +50,39 @@ public struct Lecteur: Sendable {
 
         let t = try await tension(b)
         garder(.tension12V, t.valeur, t.brute)
+        await premiere(r.mesures[0])
+        if rapide, t.valeur > seuils.enCharge { return r }
         guard complet ?? (t.valeur > seuils.enCharge) else { return r }
 
+        let fin = ContinuousClock.now + .seconds(maximum)
         do {
-            try await demarrer(b)
-            var faites = 0.0
-            for calculateur in profil.calculateurs where profil.donnees.contains(where: { $0.calculateur == calculateur.nom }) {
-                try await selectionner(calculateur, b)
-                var muet = 0
+            let reglages = CommandeELM.demarrage.dropFirst(chaud ? 1 : 0)
+            let calculateurs = profil.calculateurs.filter { c in profil.donnees.contains { $0.calculateur == c.nom } }
+            // Les réglages comptent aussi : l'anneau avance dès la première seconde.
+            let total = Double(reglages.count + calculateurs.map { CommandeELM.selectionner($0, profil: profil).count }.reduce(0, +) + profil.donnees.count)
+            var faites = 0.0, endormis = 0
+            func faire(_ l: some Sequence<CommandeELM>) async throws {
+                for c in l { _ = try await b.envoyer(c); faites += 1; await progression(faites / total) }
+            }
+            try await faire(reglages)
+            for calculateur in calculateurs {
+                try await faire(CommandeELM.selectionner(calculateur, profil: profil))
+                var muet = 0, lues = 0
                 for d in profil.donnees where d.calculateur == calculateur.nom {
-                    // Un calculateur qui ignore deux demandes de suite dort : inutile d'insister.
-                    if muet >= 2 {
+                    // Un calculateur qui ignore deux demandes de suite dort : inutile d'insister. Après lui, une seule demande suffit pour juger les autres.
+                    if muet >= (endormis > 0 ? 1 : 2) {
                         r.echecs.append((d.grandeur, .aucuneDonnee, ""))
+                    } else if ContinuousClock.now >= fin {
+                        r.echecs.append((d.grandeur, .delaiDepasse, ""))
                     } else {
                         let l = try await lire(d, calculateur, b)
-                        if let v = l.valeur { garder(d.grandeur, v, l.brute); muet = 0 } else { r.echecs.append((d.grandeur, l.erreur, l.brute)) }
-                        if l.erreur == .aucuneDonnee || l.erreur == .delaiDepasse { muet += 1 }
+                        if let v = l.valeur { garder(d.grandeur, v, l.brute); muet = 0; lues += 1 } else { r.echecs.append((d.grandeur, l.erreur, l.brute)) }
+                        if l.erreur == .aucuneDonnee || l.erreur == .delaiDepasse || l.erreur == .erreurCAN { muet += 1 }
                     }
                     faites += 1
-                    await progression(faites / Double(profil.donnees.count))
+                    await progression(faites / total)
                 }
+                if lues == 0 { endormis += 1 }
             }
         } catch is ErreurELM {
             let connues = Set(r.mesures.map(\.grandeur) + r.echecs.map(\.grandeur))

@@ -282,14 +282,7 @@ struct LaboVue: View {
                 .symbolEffect(.pulse, isActive: labo.occupe && labo.question == nil).frame(height: F.xxl).accessibilityHidden(true)
             Text(titre).font(.large(.title2)).multilineTextAlignment(.center).contentTransition(.opacity).accessibilityIdentifier("laboTitre")
             if let p = labo.part, labo.question == nil, labo.etat == .marche {
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color(Palette.relief))
-                        Capsule().fill(Color(Palette.marqueVive)).frame(width: max(F.xs, g.size.width * p))
-                    }
-                }
-                .frame(height: F.xs).animation(.linear(duration: 0.3), value: p)
-                .accessibilityElement(children: .ignore).accessibilityLabel("Avancement").accessibilityValue("\(Int(p * 100)) %")
+                Avancee(part: p)
             }
             boutons
         }

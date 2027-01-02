@@ -9,6 +9,7 @@ struct ReglagesVue: View {
     @Environment(Suivi.self) private var suivi
     @Environment(Labo.self) private var labo
     @Environment(\.openURL) private var ouvrir
+    @Environment(\.dynamicTypeSize) private var taille
     @AppStorage("theme") private var theme = Theme.sombre
     @State private var boitiers = false
     @State private var fichier: Fichier?
@@ -25,7 +26,14 @@ struct ReglagesVue: View {
             ScrollView {
                 VStack(spacing: F.s) {
                     Bloc {
-                        Button { boitiers = true } label: { Ligne("powerplug.fill", liaison.nom ?? "Choisir un boîtier", liaison.nom == nil ? "" : liaison.etat.texte) }
+                        Button { boitiers = true } label: {
+                            // Texte très agrandi : l'état passe sous le nom.
+                            let sous = taille.isAccessibilitySize && liaison.nom != nil
+                            Ligne(icone: "powerplug.fill", nom: liaison.nom ?? "Choisir un boîtier", valeur: sous ? liaison.statut.texte : "") {
+                                if liaison.nom != nil, !sous { StatutBoitier() }
+                                Chevron()
+                            }
+                        }
                         Trait()
                         NavigationLink(value: Destination.etalonnage) {
                             Ligne("plusminus", "Étalonnage", magasin.etalonnage.map { ($0.decalage > 0 ? "+" : "") + Textes.volts($0.decalage) } ?? "")
@@ -39,10 +47,6 @@ struct ReglagesVue: View {
                             NavigationLink(value: Destination.releves) { Ligne("square.stack.3d.up.fill", "Relevé complet", liaison.releves.isEmpty ? "" : "\(liaison.releves.count)") }
                             Trait()
                             NavigationLink(value: Destination.labo) { Ligne("flask.fill", "Labo", labo.acces == nil ? "" : "Relié") }
-                        }
-                        if liaison.nom != nil, !appli.demo {
-                            Trait()
-                            Button(action: liaison.oublier) { Ligne(icone: "xmark.circle.fill", nom: "Oublier ce boîtier", couleur: Affichage12V.urgent.encre) { EmptyView() } }
                         }
                     }
                     Bloc {
@@ -88,7 +92,7 @@ struct ReglagesVue: View {
             .racine("Réglages")
         }
         .background(Color(Palette.fond))
-        .sheet(isPresented: $boitiers) { ChoixBoitierVue() }
+        .sheet(isPresented: $boitiers) { BoitierVue() }
         .sheet(item: $apercu) { ImportVue(apercu: $0) { message = $0 } }
         .sheet(item: $rapport) { RapportApercuVue(rapport: $0) }
         .fileExporter(isPresented: Binding(get: { fichier != nil }, set: { if !$0 { fichier = nil } }), document: fichier,

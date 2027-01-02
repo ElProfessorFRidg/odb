@@ -29,30 +29,55 @@ extension Entete where Sous == EmptyView {
     init(_ titre: String, @ViewBuilder boutons: () -> Boutons) { self.init(titre: titre, sous: {}, boutons: boutons) }
 }
 
-/// Bouton rond de l'en-tête, avec un anneau de progression pendant une lecture.
+/// Un travail en cours : une barre qui se remplit, ou un trait qui va et vient quand sa durée ne se devine pas.
+struct Avancee: View {
+    let part: Double?
+    @Environment(\.accessibilityReduceMotion) private var calme
+    @State private var loin = false
+
+    var body: some View {
+        GeometryReader { g in
+            let l = g.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(Palette.relief))
+                if let part {
+                    Capsule().fill(Color(Palette.marqueVive)).frame(width: max(F.xs, l * part)).animation(.smooth(duration: 0.35), value: part).transition(.opacity)
+                } else {
+                    Capsule().fill(Color(Palette.marqueVive)).frame(width: l * 0.3).offset(x: calme ? l * 0.35 : loin ? l * 0.7 : 0).transition(.opacity)
+                        .onAppear { if !calme { withAnimation(.easeInOut(duration: 0.8).repeatForever()) { loin = true } } }
+                }
+            }
+        }
+        .frame(height: F.xs)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Avancement")
+        .accessibilityValue(part.map { "\(Int($0 * 100)) %" } ?? "En cours")
+    }
+}
+
+/// Bouton rond de l'en-tête. Pendant un travail, son anneau tourne, puis se remplit dès que l'avancement est connu.
 struct BoutonRond: View {
     let icone: String
     let nom: String
     var plein = false
+    var occupe = false
     var progression: Double?
     let action: () -> Void
 
     var body: some View {
-        let repos = plein && progression == nil
+        let repos = plein && !occupe
         Button(action: action) {
             Image(systemName: icone)
                 .font(.title3.weight(.bold))
-                .symbolEffect(.pulse, isActive: progression != nil)
+                .symbolEffect(.pulse, isActive: occupe)
                 .foregroundStyle(Color(repos ? Palette.surMarque : plein ? Palette.marque : Palette.texte))
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: F.xl, height: F.xl)
                 .background { if plein { Circle().fill(Color(Palette.marqueVive)).scaleEffect(repos ? 1 : 0.01).opacity(repos ? 1 : 0) } }
                 .overlay {
-                    if let progression {
+                    if occupe {
                         Circle().inset(by: 3.5).stroke(Color(Palette.relief), lineWidth: F.xxs)
-                        Circle().inset(by: 3.5).trim(from: 0, to: max(0.03, progression))
-                            .stroke(Color(Palette.marqueVive), style: StrokeStyle(lineWidth: F.xxs, lineCap: .round)).rotationEffect(.degrees(-90))
-                            .animation(.smooth(duration: 0.4), value: progression)
+                        if let progression { Anneau(part: max(0.03, progression)).animation(.smooth(duration: 0.4), value: progression).transition(.opacity) } else { Tour().transition(.opacity) }
                     }
                 }
                 .contentShape(.circle)
@@ -60,7 +85,23 @@ struct BoutonRond: View {
         }
         .buttonStyle(Pression())
         .accessibilityLabel(nom)
-        .accessibilityValue(progression.map { "\(Int($0 * 100)) %" } ?? "")
+        .accessibilityValue(occupe ? progression.map { "\(Int($0 * 100)) %" } ?? "En cours" : "")
+    }
+
+    private struct Anneau: View {
+        let part: Double
+        var body: some View {
+            Circle().inset(by: 3.5).trim(from: 0, to: part).stroke(Color(Palette.marqueVive), style: StrokeStyle(lineWidth: F.xxs, lineCap: .round)).rotationEffect(.degrees(-90))
+        }
+    }
+
+    private struct Tour: View {
+        @Environment(\.accessibilityReduceMotion) private var calme
+        @State private var tourne = false
+        var body: some View {
+            Anneau(part: 0.25).rotationEffect(.degrees(tourne ? 360 : 0))
+                .onAppear { if !calme { withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { tourne = true } } }
+        }
     }
 }
 

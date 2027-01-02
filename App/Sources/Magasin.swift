@@ -105,10 +105,15 @@ final class Magasin {
     }
 
     /// Un relevé du boîtier, corrigé par l'étalonnage.
-    func ajouter(_ nouvelles: [Mesure]) { integrer(nouvelles.map { etalonnage?.appliquer($0) ?? $0 }) }
+    /// `fini` est faux tant que le reste du relevé arrive : iOS ne demande pas l'accord pour les notifications par-dessus une lecture.
+    func ajouter(_ nouvelles: [Mesure], fini: Bool = true) { integrer(nouvelles.map { etalonnage?.appliquer($0) ?? $0 }, fini: fini) }
 
-    private func integrer(_ nouvelles: [Mesure]) {
-        let premiere = !demo && mesures.isEmpty
+    private var accordDu = false
+
+    private func integrer(_ nouvelles: [Mesure], fini: Bool = true) {
+        if !demo, mesures.isEmpty, !nouvelles.isEmpty { accordDu = true }
+        let premiere = accordDu && fini
+        if fini { accordDu = false }
         do { try base.enregistrer(nouvelles) } catch { erreurBase = "\(error)" }
         mesures = (mesures + nouvelles).sorted { $0.date < $1.date }
         recalculer()

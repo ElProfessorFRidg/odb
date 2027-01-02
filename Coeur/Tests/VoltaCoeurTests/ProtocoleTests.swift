@@ -113,6 +113,46 @@ struct LecteurTests {
         #expect(r.echecs.allSatisfy { $0.erreur == .aucuneDonnee })
     }
 
+    /// Voiture endormie : l'app le comprend en quatre questions, au lieu d'insister sur chaque calculateur.
+    @Test func voitureMuetteVite() async throws {
+        let (_, recues) = try await releve(.sansReponse)
+        #expect(recues.count { $0.hasPrefix("22") } == 4)
+    }
+
+    /// Le tableau de bord s'ouvre sans attendre un relevé entier. Voiture éteinte, l'app vérifie quand même si elle répond.
+    @Test func tableauDeBordSansAttendre() async throws {
+        for (scenario, commandes) in [(Simulateur.Scenario.conduite, 1...1), (.normal, 2...99)] {
+            let s = Simulateur(scenario)
+            try await s.connecter()
+            let r = try await Lecteur().relever(s, complet: true, rapide: true)
+            #expect(r.mesures.first?.grandeur == .tension12V)
+            #expect(commandes.contains(await s.recues.count), "\(scenario)")
+        }
+    }
+
+    @Test func jamaisPlusLongQuePrevu() async throws {
+        let s = Simulateur()
+        try await s.connecter()
+        let r = try await Lecteur().relever(s, complet: true, maximum: 0)
+        #expect(r.mesures.map(\.grandeur) == [.tension12V] && r.echecs.count == 12 && r.echecs.allSatisfy { $0.erreur == .delaiDepasse })
+        #expect(await !s.recues.contains { $0.hasPrefix("22") })
+    }
+
+    @Test func laTensionArriveDAbordEtLAnneauAvance() async throws {
+        let s = Simulateur(), vus = Vus()
+        try await s.connecter()
+        let r = try await Lecteur().relever(s, complet: true, premiere: { await vus.noter("\($0.grandeur)", await s.recues.count) }, progression: { await vus.noter($0) })
+        let premiere = await vus.premiere
+        #expect(premiere?.0 == "tension12V" && premiere?.1 == 1)
+        let p = await vus.parts
+        #expect(p == p.sorted() && p.first! > 0 && abs(p.last! - 1) < 1e-9 && p.count > r.mesures.count + 6)
+        // Le suivant ne redémarre pas le boîtier.
+        let avant = await s.recues.count
+        let t = try await Lecteur().relever(s, complet: true, chaud: true)
+        let apres = await s.recues[avant...]
+        #expect(t.mesures.map(\.valeur) == r.mesures.map(\.valeur) && !apres.contains("ATZ"))
+    }
+
     @Test func deconnexionGardeCeQuiEstLu() async throws {
         let (r, _) = try await releve(.deconnexion)
         #expect(r.mesures.count == 5)
@@ -135,4 +175,11 @@ struct LecteurTests {
         #expect(a[.courantPack] != c[.courantPack])
         #expect(await b.recues.allSatisfy { CommandeELM($0) != nil })
     }
+}
+
+private actor Vus {
+    var premiere: (String, Int)?
+    var parts: [Double] = []
+    func noter(_ g: String, _ n: Int) { premiere = premiere ?? (g, n) }
+    func noter(_ p: Double) { parts.append(p) }
 }
