@@ -24,7 +24,7 @@ public struct CommandeELM: Hashable, Sendable {
     }
 
     static func lisible(_ identifiant: String, profil: Profil = .e208) -> Bool {
-        profil.donnees.contains { $0.identifiant == identifiant }
+        profil.donnees.contains { $0.identifiant == identifiant } || profil.codes.contains { $0.identifiant == identifiant }
     }
 
     /// Réglages à envoyer avant d'interroger un calculateur.
@@ -36,4 +36,6 @@ public struct CommandeELM: Hashable, Sendable {
     public static func lire(_ d: Profil.Donnee, profil: Profil = .e208) -> CommandeELM? {
         CommandeELM("22\(d.identifiant)", profil: profil)
     }
+
+    public static func lire(_ c: Code, profil: Profil = .e208) -> CommandeELM? { CommandeELM("22\(c.identifiant)", profil: profil) }
 }

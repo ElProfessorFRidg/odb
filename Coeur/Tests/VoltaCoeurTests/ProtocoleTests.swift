@@ -8,9 +8,15 @@ struct ListeBlancheTests {
         // Chaque service sur 8 bits, avec un identifiant pourtant permis : seul 0x22 passe.
         for s in 0...0xFF where s != 0x22 { #expect(CommandeELM(String(format: "%02XD410", s)) == nil) }
         // Chaque identifiant sur 16 bits : exactement ceux du profil.
-        let permis = (0...0xFFFF).filter { CommandeELM("22" + String(format: "%04X", $0)) != nil }
-        #expect(permis.count == Profil.e208.donnees.count)
+        let permis = Set((0...0xFFFF).map { String(format: "%04X", $0) }.filter { CommandeELM("22" + $0) != nil })
+        #expect(permis == Set(Profil.e208.donnees.map(\.identifiant) + Code.e208.map(\.identifiant)))
+        // Un code de plus se voit ici : chacun doit avoir une source publiée.
+        #expect(Code.e208.count == 147 && permis.count == 137)
     }
+
+    /// Numéro de série de la voiture, du calculateur, date de fabrication, versions : jamais demandés.
+    @Test(arguments: ["F190", "F18C", "F18B", "F193", "F195", "F187", "F197"])
+    func aucunIdentifiantDeLaVoiture(_ did: String) { #expect(CommandeELM("22" + did) == nil) }
 
     @Test(arguments: ["14FFFFFF", "2701", "2ED4100000", "2FD410", "31010203", "22D410\r14FFFFFF", "22D41", "22D411", "22d410", " 22D410",
                       "ATSH7E0", "ATSH6B4\r", "ATCRA7E8", "ATMA", "ATPP0CSV23", "ATSP0", "ATBRD23", "", "?", "0100", "03", "04"])

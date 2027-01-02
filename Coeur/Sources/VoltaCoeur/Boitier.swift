@@ -51,7 +51,7 @@ public struct Lecteur: Sendable {
         do {
             try await demarrer(b)
             var faites = 0.0
-            for calculateur in profil.calculateurs {
+            for calculateur in profil.calculateurs where profil.donnees.contains(where: { $0.calculateur == calculateur.nom }) {
                 try await selectionner(calculateur, b)
                 var muet = 0
                 for d in profil.donnees where d.calculateur == calculateur.nom {
