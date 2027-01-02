@@ -74,17 +74,14 @@ extension Grandeur {
     }
 }
 
-/// Provisoire : quatre variantes comparées par l'audit d'accessibilité.
-let essai = UserDefaults.standard.string(forKey: "essai") ?? ""
-
 // MARK: Surfaces et boutons
 
 extension View {
-    /// Fond de carte : un dégradé très léger et un fin contour.
+    /// Fond de carte : uni, sinon l'audit de contraste d'Apple confond le dégradé et le texte. Le contour, plus clair en haut, donne le relief.
     func surface(_ forme: some InsettableShape) -> some View {
         background {
-            forme.fill(LinearGradient(colors: [Color(essai == "B" ? Palette.surfaceHaute : Palette.surface), Color(Palette.surface)], startPoint: .top, endPoint: .bottom))
-                .overlay { forme.strokeBorder(Color(Palette.lisere)) }
+            forme.fill(Color(Palette.surface))
+                .overlay { forme.strokeBorder(LinearGradient(colors: [Color(Palette.lisereHaut), Color(Palette.lisere)], startPoint: .top, endPoint: .bottom)) }
         }
     }
 

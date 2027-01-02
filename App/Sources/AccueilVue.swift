@@ -87,7 +87,7 @@ private struct Consigne: View {
 
     var body: some View {
         switch liaison.etat {
-        case .aucun: Button { boitiers = true } label: { Label("Connecter mon boîtier", systemImage: "powerplug.fill") }.buttonStyle(BoutonDoux())
+        case .aucun: Button { boitiers = true } label: { Label("Connecter mon boîtier", systemImage: "powerplug.fill") }.buttonStyle(BoutonPlein())
         case .endormi: bande("powerplug.fill", "Rebranche le boîtier", "Réessayer", liaison.relever)
         case .voitureMuette: bande("key.fill", "Mets le contact", "Réessayer", liaison.relever)
         case .bluetoothCoupe: bande("antenna.radiowaves.left.and.right.slash", "Active le Bluetooth", nil, {})

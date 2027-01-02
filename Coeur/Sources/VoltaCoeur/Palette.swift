@@ -8,16 +8,15 @@ public struct Teinte: Sendable {
 public enum Palette {
     /// Le noir tire vers l'orange, le blanc vers le sable.
     public static let fond = Teinte(0xF5ECE3, 0x0C0806)
-    /// Les cartes descendent en dégradé de `surfaceHaute` à `surface`.
-    public static let surfaceHaute = Teinte(0xFFFFFF, 0x241913)
-    public static let surface = Teinte(0xFFFAF5, 0x19110C)
+    public static let surface = Teinte(0xFFFCF9, 0x1E1510)
     /// Pistes de jauge, champs, boutons ronds.
     public static let relief = Teinte(0xEADFD4, 0x33251C)
     public static let texte = Teinte(0x1B1512, 0xF8F4F0)
     public static let texteDoux = Teinte(0x66584D, 0xB7A89B)
     public static let trait = Teinte(0xE8DCD0, 0x2E2119)
-    /// Le fin contour des cartes et des capsules.
-    public static let lisere = Teinte(0xE3D5C7, 0x3A2A20)
+    /// Le fin contour des cartes et des capsules, du haut vers le bas.
+    public static let lisereHaut = Teinte(0xECE0D4, 0x4D392B)
+    public static let lisere = Teinte(0xE0D1C2, 0x33251C)
     /// Texte, icônes et courbes de la marque.
     public static let marque = Teinte(0xA33D00, 0xFF7D1F)
     /// Grandes surfaces de la marque, sous `surMarque`. La carte de la voiture va de `marqueHaute` à `marqueBasse`.

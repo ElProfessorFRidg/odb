@@ -95,7 +95,6 @@ lancement() { xcrun simctl launch --terminate-running-process "$T" $ID -AppleLan
 apercu() {
   S=$S/apercu; mkdir -p "$S"
   xcrun simctl install "$T" "$APP"
-  teste testEssai; return
   ATTENTE=13 capture accueil-sombre -demo bonne -apparence sombre
   for E in detail12V detailPack historique saisie reglages seuils direct boitiers diagnostic etalonnage; do capture "$E-sombre" -demo bonne -ecran $E -apparence sombre; done
   for E in accueil historique detail12V; do capture "$E-clair" -demo bonne -ecran $E -apparence clair; done

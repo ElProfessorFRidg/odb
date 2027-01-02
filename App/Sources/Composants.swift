@@ -314,10 +314,10 @@ struct Pictogramme: View {
     let nom: String
     var couleur = Palette.marque
     var body: some View {
-        Image(systemName: nom).font(.subheadline.weight(.semibold)).foregroundStyle(Color(essai == "B" || essai == "C" ? Palette.surface : couleur))
+        Image(systemName: nom).font(.subheadline.weight(.semibold)).foregroundStyle(Color(couleur))
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .frame(width: F.l, height: F.l)
-            .background(Color(essai == "B" || essai == "C" ? couleur : essai == "D" ? Palette.surface : Palette.relief), in: .rect(cornerRadius: 11, style: .continuous))
+            .background(Color(Palette.relief), in: .rect(cornerRadius: 11, style: .continuous))
             .accessibilityHidden(true)
     }
 }
