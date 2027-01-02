@@ -38,8 +38,9 @@ struct Vignette: View {
 struct LigneTrajet: View {
     @Environment(Suivi.self) private var suivi
     let trajet: Trajet
-    /// Sur l'accueil : le jour en toutes lettres, et un chevron.
+    /// Sur l'accueil : plus basse, avec un chevron.
     var seul = false
+    @Environment(\.dynamicTypeSize) private var taille
 
     private var titre: String? {
         let (a, b) = (suivi.nom(trajet.depart), suivi.nom(trajet.arrivee))
@@ -47,8 +48,9 @@ struct LigneTrajet: View {
     }
 
     var body: some View {
-        HStack(spacing: F.s) {
-            Vignette(trace: trajet.trace).frame(width: F.xl, height: F.xl)
+        let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: F.xxs)) : AnyLayout(HStackLayout(spacing: F.s))
+        d {
+            Vignette(trace: trajet.trace).frame(width: seul ? 45 : F.xl, height: seul ? 45 : F.xl)
             VStack(alignment: .leading, spacing: 2) {
                 Text(titre ?? trajet.horaires).fontWeight(.semibold).foregroundStyle(Color(Palette.texte)).lineLimit(2).minimumScaleFactor(0.8)
                 HStack(spacing: F.xxs) {
@@ -57,13 +59,13 @@ struct LigneTrajet: View {
                 }
                 .font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 2) {
+            if !taille.isAccessibilitySize { Spacer(minLength: 0) }
+            VStack(alignment: taille.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                 Valeur(texte: Textes.distance(trajet.bilan.distance), police: .large(.headline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))
                 if titre != nil { Text(Textes.duree(trajet.duree)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) }
             }
             .layoutPriority(1)
-            if seul { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true) }
+            if seul, !taille.isAccessibilitySize { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true) }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -168,6 +170,7 @@ struct AccesPosition: View {
 /// Le carnet, mois par mois.
 struct CarnetVue: View {
     @Environment(Suivi.self) private var suivi
+    @Environment(\.dynamicTypeSize) private var taille
 
     var body: some View {
         List {
@@ -189,9 +192,10 @@ struct CarnetVue: View {
                             .swipeActions { Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { suivi.supprimer(t) } } }
                     }
                 } header: {
-                    HStack(alignment: .firstTextBaseline) {
+                    let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                    d {
                         Text(bloc.mois.formatted(.dateTime.month(.wide).year()).capitalized).foregroundStyle(Color(Palette.texte))
-                        Spacer()
+                        if !taille.isAccessibilitySize { Spacer() }
                         Valeur(texte: Textes.distance(bloc.distance), police: .large(.subheadline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))
                     }
                     .font(.large(.headline))

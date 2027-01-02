@@ -22,17 +22,14 @@ struct AccueilVue: View {
                     Consigne(boitiers: $boitiers)
                     if suivi.bloque { AccesPosition() }
                     if let t = suivi.enCours { CarteEnRoute(trajet: t).transition(.scale(scale: 0.9).combined(with: .opacity)) }
+                    if let t = aConfirmer { QuestionTrajet(trajet: t).carte(F.s).transition(.scale(scale: 0.9).combined(with: .opacity)) }
                     if let m = magasin.aConfirmer { ConfirmationRepos(mesure: m).transition(.scale(scale: 0.9).combined(with: .opacity)) }
                     Carte12V(serree: bande, arrivee: arrivee)
                     CartePack(direct: $direct, arrivee: arrivee).arrivee(1, arrivee)
                     TuilesPack().arrivee(2, arrivee)
-                    if suivi.enCours == nil, let t = suivi.trajets.first {
-                        Group {
-                            if t.verdict == .aConfirmer { QuestionTrajet(trajet: t).carte(F.s, rayon: F.m) } else {
-                                Button { onglet = 1 } label: { LigneTrajet(trajet: t, seul: true).carte(F.s, rayon: F.m) }.buttonStyle(Pression())
-                            }
-                        }
-                        .arrivee(3, arrivee).transition(.move(edge: .bottom).combined(with: .opacity))
+                    if suivi.enCours == nil, aConfirmer == nil, let t = suivi.trajets.first {
+                        Button { onglet = 1 } label: { LigneTrajet(trajet: t, seul: true).carte(F.s, rayon: F.m) }.buttonStyle(Pression())
+                            .arrivee(3, arrivee).transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     if let a = magasin.alertes.first {
                         NavigationLink(value: Destination.alertes) { LigneAlerte(alerte: a, courte: true).carte(F.s, rayon: F.m) }.buttonStyle(Pression())
@@ -69,8 +66,10 @@ struct AccueilVue: View {
         }
     }
 
+    private var aConfirmer: Trajet? { suivi.enCours == nil ? suivi.trajets.first.flatMap { $0.verdict == .aConfirmer ? $0 : nil } : nil }
+
     /// Une consigne ou une question resserre la carte de la voiture : tout reste visible sans défiler.
-    private var bande: Bool { magasin.aConfirmer != nil || suivi.enCours != nil || suivi.bloque || [.endormi, .voitureMuette, .bluetoothCoupe, .autorisationRefusee, .aucun].contains(liaison.etat) }
+    private var bande: Bool { magasin.aConfirmer != nil || suivi.enCours != nil || aConfirmer != nil || suivi.bloque || [.endormi, .voitureMuette, .bluetoothCoupe, .autorisationRefusee, .aucun].contains(liaison.etat) }
 
     private var entete: some View {
         Entete(titre: "e-208") {
