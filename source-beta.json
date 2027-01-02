@@ -24,6 +24,16 @@
       ],
       "versions": [
         {
+          "version": "0.1.1",
+          "buildVersion": "270021211",
+          "marketingVersion": "0.1.1-beta.1",
+          "date": "2027-01-02T12:13:10Z",
+          "localizedDescription": "- Accueil redessiné autour de la voiture : la 12 V sous le capot, la grosse batterie dans le plancher, et les 30 derniers jours en paysage.\n- Animations : arrivée de la voiture, cellules qui se remplissent, courbes qui se tracent, lecture en cours, pages qui s'ouvrent depuis leur carte.\n- « En direct » : la voiture roule, et l'énergie va vers les roues ou en revient.\n- Saisie : un curseur montre tout de suite dans quelle zone tombe la tension.\n- Barre flottante, titres plus larges, vibrations discrètes et nouvelle icône.\n",
+          "downloadURL": "https://github.com/ElProfessorFRidg/odb/releases/download/v0.1.1-beta.1/Volta208.ipa",
+          "size": 1792908,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.1.0",
           "buildVersion": "270021014",
           "marketingVersion": "0.1.0-beta.1",
