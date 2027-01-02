@@ -26,6 +26,16 @@
       ],
       "versions": [
         {
+          "version": "0.4.0",
+          "buildVersion": "270021533",
+          "marketingVersion": "0.4.0-beta.1",
+          "date": "2027-01-02T15:35:47Z",
+          "localizedDescription": "Testée avec le simulateur, pas encore avec la voiture ni avec CarPlay.\n\n- Activité en direct pendant un trajet : trois valeurs au choix, en très gros.\n- Widget avec la charge et l'état de la 12 V, lisible dans CarPlay avec iOS 26.\n- Actions Raccourcis « Démarrer un trajet » et « Terminer le trajet ».\n- Une seconde IPA sans widget, si ta signature refuse les extensions.\n",
+          "downloadURL": "https://github.com/ElProfessorFRidg/odb/releases/download/v0.4.0-beta.1/Volta208.ipa",
+          "size": 3886222,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.3.0",
           "buildVersion": "270021457",
           "marketingVersion": "0.3.0-beta.1",
