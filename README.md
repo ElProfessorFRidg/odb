@@ -35,6 +35,8 @@ Le tableau de bord montre ce que la voiture dit, à l'instant où elle le dit : 
 
 Le **relevé complet** (Réglages) copie d'un coup les 271 codes documentés, 301 avec l'ABS, voiture arrêtée, puis montre ce qui change d'un moment à l'autre. Le fichier exporté ne contient ni position, ni numéro de série. `outils/releves.py` l'analyse.
 
+Le **labo** (Réglages) fait tourner un script hébergé chez toi, pour chercher ce que dit chaque trame sans refaire l'app. [Comment ça marche](labo/README.md).
+
 ## Limites du Vgate iCar Pro
 
 Le boîtier s'endort après 30 minutes et son réveil automatique n'est pas garanti sur une voiture électrique. Avec lui, l'app fait des relevés quand tu es près de la voiture, pas une surveillance permanente. Un rappel chaque semaine t'évite d'oublier.
@@ -53,7 +55,7 @@ Tu choisis comment lire la voiture :
 | Sans l'ABS | Des lectures à la batterie, la commande, le moteur et le chargeur. |
 | Tout | Les mêmes, et l'ABS pour la pression des freins et les quatre roues. |
 
-Rien ne quitte l'iPhone, sauf un export que tu lances. La position ne sert qu'aux trajets et n'entre jamais dans le journal Bluetooth.
+Rien ne quitte l'iPhone, sauf un export que tu lances, ou un résultat que tu envoies à ton propre [labo](labo/README.md). La position ne sert qu'aux trajets et n'entre jamais dans le journal Bluetooth.
 
 ## Pour développer
 

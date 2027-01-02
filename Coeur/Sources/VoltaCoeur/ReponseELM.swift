@@ -55,6 +55,17 @@ public enum ReponseELM {
         lignes(texte).first { $0.hasPrefix(t.identifiant) && $0.count == t.identifiant.count + 2 * t.octets }.flatMap { hexa($0.dropFirst(t.identifiant.count)) }
     }
 
+    /// Toutes les trames entières, par identifiant. Celles du numéro de série disparaissent ici, avant d'être affichées, gardées ou notées au journal.
+    public static func trames(_ texte: String) -> [String: [String]] {
+        var r: [String: [String]] = [:]
+        for l in lignes(texte) where l.count > 3 && l.count <= 19 && l.count % 2 == 1 && l.allSatisfy(\.isHexDigit) {
+            let i = String(l.prefix(3))
+            if !CommandeELM.tramesInterdites.contains(i) { r[i, default: []].append(String(l.dropFirst(3))) }
+        }
+        return r
+    }
+    public static func deborde(_ texte: String) -> Bool { lignes(texte).contains { $0.contains("BUFFERFULL") } }
+
     /// Octets utiles d'une réponse au service 0x22, trames ISO-TP réassemblées.
     public static func octets(_ texte: String, identifiant: String, reponse: String) throws -> [UInt8] {
         let l = lignes(texte)

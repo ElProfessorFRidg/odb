@@ -187,7 +187,7 @@ final class Vgate: NSObject, Boitier {
     }
 
     /// Le boîtier parle jusqu'à ce qu'on l'interrompe. Une espace suffit : seule, elle ne relance aucune commande, alors qu'un retour à la ligne répète la dernière.
-    func ecouter(_ t: Trame, delai: TimeInterval) async throws -> String {
+    func ecouter(_ t: Trame?, delai: TimeInterval) async throws -> String {
         guard estConnecte, ecriture != nil else { throw ErreurELM.deconnecte }
         tampon.vider()
         noter("→ \(CommandeELM.ecouter.texte)")
@@ -205,7 +205,7 @@ final class Vgate: NSObject, Boitier {
                 self.attendue = t
                 self.ecrire(CommandeELM.ecouter.texte + "\r")
             }
-            noter("← \(r)")
+            noter(t == nil ? "← \(r.utf8.count) octets" : "← \(r)")
             return r
         } catch {
             noter("← \(error)")

@@ -7,6 +7,7 @@ struct ReglagesVue: View {
     @Environment(Magasin.self) private var magasin
     @Environment(Liaison.self) private var liaison
     @Environment(Suivi.self) private var suivi
+    @Environment(Labo.self) private var labo
     @Environment(\.openURL) private var ouvrir
     @AppStorage("theme") private var theme = Theme.sombre
     @State private var boitiers = false
@@ -36,6 +37,8 @@ struct ReglagesVue: View {
                             }
                             Trait()
                             NavigationLink(value: Destination.releves) { Ligne("square.stack.3d.up.fill", "Relevé complet", liaison.releves.isEmpty ? "" : "\(liaison.releves.count)") }
+                            Trait()
+                            NavigationLink(value: Destination.labo) { Ligne("flask.fill", "Labo", labo.acces == nil ? "" : "Relié") }
                         }
                         if liaison.nom != nil, !appli.demo {
                             Trait()

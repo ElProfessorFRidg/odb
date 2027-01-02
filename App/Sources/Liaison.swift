@@ -162,7 +162,7 @@ final class Liaison {
             try? await Task.sleep(for: .seconds(13))
             guard !Task.isCancelled else { return }
             essai = nil
-            if session == nil { withAnimation(.snappy) { etat = .endormi } }
+            if session == nil { withAnimation(.snappy) { etat = .endormi }; abandonner() }
         }
     }
 
@@ -195,6 +195,33 @@ final class Liaison {
         withAnimation(.snappy) { (copie, copieVide) = ((moment: m, part: 0), false) }
         // Une session ouverte le fera à son prochain tour.
         if session == nil { relever() } else { demande = true }
+        if session == nil, essai == nil { abandonner() }
+    }
+
+    /// Le boîtier n'est pas venu, ou a été perdu en route : rien n'est gardé à moitié.
+    private func abandonner() {
+        if copie != nil { withAnimation(.snappy) { (copie, copieVide) = (nil, true) } }
+        rendre(false)
+    }
+
+    // MARK: Labo
+
+    /// Le boîtier, prêté au labo jusqu'à la fin du script. `false` s'il n'a pas pu l'être.
+    private var pret: (faire: (any Boitier) async -> Void, fin: CheckedContinuation<Bool, Never>)?
+
+    func preter(_ faire: @escaping (any Boitier) async -> Void) async -> Bool {
+        guard pret == nil, copie == nil, nom != nil, !enSuivi else { return false }
+        return await withCheckedContinuation { k in
+            pret = (faire, k)
+            if session == nil { relever() } else { demande = true }
+            if session == nil, essai == nil { abandonner() }
+        }
+    }
+
+    private func rendre(_ fait: Bool) {
+        let p = pret
+        pret = nil
+        p?.fin.resume(returning: fait)
     }
 
     func releve(_ id: UUID) -> ReleveComplet? { magasin.base.releve(id) }
@@ -247,8 +274,7 @@ final class Liaison {
             fond = UIApplication.shared.beginBackgroundTask { finir() }
             await conduire()
             session = nil
-            // Boîtier perdu en route : rien n'est gardé à moitié.
-            if copie != nil { withAnimation(.snappy) { (copie, copieVide) = (nil, true) } }
+            abandonner()
             try? magasin.base.ecrire("journal", journal)
             if let r = vgate?.radio, r == .eteinte || r == .refusee { radioChangee(r) }
             // iOS ne doit pas suspendre l'app avant que la connexion suivante soit programmée.
@@ -304,6 +330,12 @@ final class Liaison {
                 etat = partiel && r.mesures.count == 1 ? .voitureMuette : .connecte
             }
 
+            if let p = pret {
+                await p.faire(b)
+                rendre(true)
+                guard !Task.isCancelled else { return }
+                continue
+            }
             if let m = copie?.moment {
                 do { try await photographier(b, m) } catch { continue }
                 guard !Task.isCancelled else { return }

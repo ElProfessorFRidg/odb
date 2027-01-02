@@ -356,6 +356,53 @@ final class ParcoursTests: XCTestCase {
         photo("releve-3-comparaison")
     }
 
+    /// Le labo : le vrai moteur de scripts, sur la voiture simulée.
+    @MainActor func test8Labo() throws {
+        let app = lancer("-demo", "bonne", "-ecran", "labo", "-apparence", "sombre")
+        let titre = app.staticTexts["laboTitre"]
+        func attendre(_ debut: String, _ delai: TimeInterval = 90) {
+            XCTAssertTrue(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH %@", debut), evaluatedWith: titre)], timeout: delai) == .completed, "« \(debut) » attendu, lu « \(titre.label) »")
+        }
+        XCTAssertTrue(app.buttons["Lancer"].waitForExistence(timeout: attente))
+        photo("labo-1-pret")
+        app.buttons["Lancer"].tap()
+        attendre("Prête")
+        app.buttons["C’est fait"].tap()
+        attendre("Codes")
+        photo("labo-2-lecture")
+        attendre("Appuie sur le frein")
+        photo("labo-3-question")
+        for _ in 0..<7 { app.buttons["Passer"].tap() }
+        attendre("Terminé")
+        app.buttons["Envoyer"].tap()
+        attendre("Envoyé")
+        photo("labo-4-envoye")
+        app.terminate()
+
+        // Ce qu'un script ne peut pas faire, même écrit par quelqu'un d'autre.
+        let script = """
+        const refus = [];
+        for (const f of [() => lire('VCU F190'), () => lire('22D410'), () => ecouter('492', 1), () => ecouter('6A2', 1), () => ecouterGroupe('7E0', '7F0', 1)]) {
+          try { await f(); refus.push('PASSE'); } catch (e) { refus.push('non'); }
+        }
+        const acces = [typeof fetch, typeof XMLHttpRequest, typeof require, typeof process].every((t) => t === 'undefined');
+        const r = await Promise.all([lire('BMS D410'), lire('VCU D402')]);
+        noter('refus', refus);
+        afficher(refus.join(' ') + ' ' + acces + ' ' + r[0].valeur);
+        await demander(refus.join(' ') + ' ' + acces + ' ' + r[0].valeur);
+        inconnu();
+        """
+        let essai = lancer("-demo", "bonne", "-ecran", "labo", "-script", script)
+        XCTAssertTrue(essai.buttons["Lancer"].waitForExistence(timeout: attente))
+        essai.buttons["Lancer"].tap()
+        let lu = essai.staticTexts["laboTitre"]
+        XCTAssertTrue(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "label == 'non non non non non true 72'"), evaluatedWith: lu)], timeout: 60) == .completed, "Lu : \(lu.label)")
+        essai.buttons["C’est fait"].tap()
+        // Une faute dans le script se voit, et ce qui a été lu reste.
+        XCTAssertTrue(essai.staticTexts.matching(NSPredicate(format: "label CONTAINS 'inconnu'")).firstMatch.waitForExistence(timeout: attente))
+        XCTAssertTrue(essai.buttons["Envoyer"].exists)
+    }
+
     /// Une visite filmée, pour juger les animations. Lancée seulement par `outils/captures.sh apercu`.
     @MainActor func test0Visite() throws {
         let app = lancer("-demo", "bonne", "-apparence", "sombre")

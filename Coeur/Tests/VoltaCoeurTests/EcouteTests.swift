@@ -151,7 +151,7 @@ private actor Bavard: Boitier {
     func connecter() {}
     func deconnecter() {}
     func envoyer(_ c: CommandeELM) -> String { c.texte == "ATCSM1" ? "?" : "OK" }
-    func ecouter(_ t: Trame, delai: TimeInterval) -> String { ecoutes += 1; return "" }
+    func ecouter(_ t: Trame?, delai: TimeInterval) -> String { ecoutes += 1; return "" }
 }
 
 struct FreinsTests {

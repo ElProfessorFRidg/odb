@@ -14,6 +14,7 @@ public actor Simulateur: Boitier {
     private var connecte = false
     private var calculateur: Profil.Calculateur?
     private var filtre = ""
+    private var valeur = 0, masque = 0
     private var lectures = 0
     /// En secondes : une commande prend autant de temps qu'avec un vrai boîtier.
     private var temps = 5.0
@@ -68,9 +69,10 @@ public actor Simulateur: Boitier {
     }
 
     /// Quelques trames, puis l'arrêt, comme un ELM327 interrompu par un caractère.
-    public func ecouter(_ t: Trame, delai attente: TimeInterval) async throws -> String {
+    public func ecouter(_ t: Trame?, delai attente: TimeInterval) async throws -> String {
         guard connecte else { throw ErreurELM.deconnecte }
         recues.append(CommandeELM.ecouter.texte)
+        guard let t else { return try await capter(attente) }
         guard scenario != .sansReponse, scenario != .silencieuse, filtre == t.identifiant else {
             try await Task.sleep(for: delai)
             temps += attente
@@ -81,6 +83,33 @@ public actor Simulateur: Boitier {
         let ligne = t.identifiant + " " + trame(t.identifiant, t.octets).map { String(format: "%02X", $0) }.joined(separator: " ")
         // La dernière ligne est coupée par l'arrêt.
         return [ligne, String(ligne.prefix(11)), "STOPPED"].joined(separator: "\r")
+    }
+
+    /// Tout ce qui passe le filtre. Au-delà d'un certain débit, un vrai boîtier déborde et s'arrête.
+    private func capter(_ attente: TimeInterval) async throws -> String {
+        try await Task.sleep(for: delai)
+        defer { temps += attente }
+        guard scenario != .sansReponse, scenario != .silencieuse else { return "STOPPED" }
+        let inventees = ["492": 1000, "4B2": 1000, "0F2": 10, "0F6": 500]
+        let vues = Trame.e208.map { ($0.identifiant, $0.periode, $0.octets) } + inventees.map { ($0, $1, 8) }.sorted { $0.0 < $1.0 }
+        var l: [(Double, String)] = []
+        for (i, periode, n) in vues where entend(i) {
+            let debut = temps
+            for k in 0..<Int(attente * 1000 / Double(periode)) {
+                let d = Double(k * periode) / 1000
+                temps = debut + d
+                l.append((d, i + " " + trame(i, n).map { String(format: "%02X", $0) }.joined(separator: " ")))
+            }
+            temps = debut
+        }
+        l.sort { $0.0 < $1.0 }
+        return (l.prefix(300).map(\.1) + [l.count > 300 ? "BUFFER FULL" : "STOPPED"]).joined(separator: "\r")
+    }
+
+    private func entend(_ i: String) -> Bool {
+        if !filtre.isEmpty { return filtre == i }
+        guard let n = Int(i, radix: 16) else { return false }
+        return n & masque == valeur & masque
     }
 
     /// Ce que la voiture diffuse. Tout est inventé.
@@ -114,7 +143,10 @@ public actor Simulateur: Boitier {
         if t == "ATZ" || t == "ATI" { return "ELM327 v2.3" }
         if t == "ATRV" { return scenario == .batterieFaible ? "12.1V" : scenario == .conduite || scenario == .silencieuse ? "14.4V" : "12.6V" }
         if t.hasPrefix("ATSH") { calculateur = Profil.e208Freins.calculateurs.first { t == "ATSH\($0.requete)" } }
+        if t == "ATZ" { (filtre, valeur, masque) = ("", 0, 0) }
         if t.hasPrefix("ATCRA") { filtre = String(t.dropFirst(5)) }
+        if t.hasPrefix("ATCF"), let n = Int(t.dropFirst(4), radix: 16) { (filtre, valeur) = ("", n) }
+        if t.hasPrefix("ATCM"), let n = Int(t.dropFirst(4), radix: 16) { (filtre, masque) = ("", n) }
         if t.hasPrefix("AT") { return "OK" }
 
         lectures += 1

@@ -57,6 +57,8 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
       - name: Scripts de publication
         run: python3 -m unittest discover -s outils -p 'test_*.py'
+      - name: Serveur du labo
+        run: node --test labo/*.test.mjs
       - name: Protocole, décodage, calculs et alertes
         run: |
           swift --version

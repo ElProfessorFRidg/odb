@@ -38,6 +38,27 @@ public struct CommandeELM: Hashable, Sendable {
         self.texte = texte
     }
 
+    // MARK: Labo, à l'arrêt
+
+    /// Ces six trames diffusent le numéro de série de la voiture : elles ne sont jamais écoutées seules, et disparaissent dès la réception quand leur groupe l'est.
+    public static let tramesInterdites: Set<String> = ["492", "4B2", "4D2", "2B6", "336", "3B6"]
+
+    /// Le labo entend tout ce qui circule, de 000 à 5FF. Les adresses de diagnostic, au-dessus, restent dehors.
+    /// Une trame seule (`ATCRA`), ou un groupe par filtre et masque (`ATCF`, `ATCM`). Toujours sans rien émettre.
+    public init?(labo texte: String) {
+        if let c = CommandeELM(ecoute: texte) { self = c; return }
+        let valeur = texte.dropFirst(5).description, n = Int(valeur, radix: 16)
+        guard let n, valeur.count == 3, valeur == String(format: "%03X", n) else {
+            guard texte.hasPrefix("ATCF") || texte.hasPrefix("ATCM") else { return nil }
+            let v = String(texte.dropFirst(4))
+            guard v.count == 3, let n = Int(v, radix: 16), v == String(format: "%03X", n), n <= (texte.hasPrefix("ATCF") ? 0x5FF : 0x7FF) else { return nil }
+            self.texte = texte
+            return
+        }
+        guard texte.hasPrefix("ATCRA"), n <= 0x5FF, !Self.tramesInterdites.contains(valeur) else { return nil }
+        self.texte = texte
+    }
+
     static func lisible(_ identifiant: String, profil: Profil = .e208) -> Bool {
         profil.donnees.contains { $0.identifiant == identifiant } || profil.codes.contains { $0.identifiant == identifiant }
     }

@@ -76,6 +76,12 @@ Voiture arrêtée, contact mis : Réglages, **Relevé complet**.
 3. Ouvre un relevé pour voir ce qui a bougé depuis « Prête ».
 4. Exporte le fichier pour le faire analyser. Ne le publie pas : il décrit ta voiture.
 
+## Labo
+
+Voiture à l'arrêt, contact mis : Réglages, **Labo**, **Lancer**. L'app écoute tout ce que la voiture diffuse, lit les codes permis, puis demande une action (frein, feux, volant…) et recommence. Touche **Passer** pour sauter une étape.
+
+À la fin, **Envoyer** dépose le résultat sur ton serveur. Rien ne part avant. Sans réseau, le résultat attend sur l'iPhone.
+
 ## Si ça coince
 
 | L'app affiche | À faire |

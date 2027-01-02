@@ -16,6 +16,7 @@ struct Volta208App: App {
                 .environment(appli.magasin)
                 .environment(appli.liaison)
                 .environment(appli.suivi)
+                .environment(appli.labo)
                 .tint(Color(Palette.marque))
                 .preferredColorScheme(appli.options.theme ?? theme.schema)
         }
@@ -41,7 +42,7 @@ final class Appli {
     static let partagee = Appli(OptionsLancement())
 
     let options: OptionsLancement
-    private typealias Jeu = (magasin: Magasin, liaison: Liaison, suivi: Suivi)
+    private typealias Jeu = (magasin: Magasin, liaison: Liaison, suivi: Suivi, labo: Labo)
     private let vrai: Jeu?
     private var essai: Jeu?
 
@@ -53,7 +54,7 @@ final class Appli {
 
     private static func creer(_ o: OptionsLancement, demo: Bool) -> Jeu {
         let m = Magasin(o, demo: demo), l = Liaison(m)
-        return (m, l, Suivi(m, l))
+        return (m, l, Suivi(m, l), Labo(m, l))
     }
 
     var demo: Bool { essai != nil }
@@ -61,6 +62,7 @@ final class Appli {
     var magasin: Magasin { actif.magasin }
     var liaison: Liaison { actif.liaison }
     var suivi: Suivi { actif.suivi }
+    var labo: Labo { actif.labo }
     /// Même en démo, le vrai carnet continue.
     var vraiSuivi: Suivi? { vrai?.suivi }
 
@@ -110,7 +112,7 @@ enum Theme: String, CaseIterable {
 struct OptionsLancement {
     enum Ecran: String {
         case accueil, detail12V, detailPack, direct, historique, historiquePack, saisie, alertes, reglages, seuils, diagnostic, etalonnage, rapport, remplacement, boitiers, importation
-        case trajets, trajet, couper, exportTrajets, reglagesTrajets, releves
+        case trajets, trajet, couper, exportTrajets, reglagesTrajets, releves, labo
     }
     enum EtatTrajet: String { case enCours, aConfirmer }
     var demo = Demo.bonne
@@ -123,6 +125,8 @@ struct OptionsLancement {
     var trajet: EtatTrajet?
     /// Un arrêt plus court, pour qu'un trajet simulé finisse vite.
     var arret: TimeInterval?
+    /// Un script à essayer dans le labo, à la place du sien.
+    var script: String?
 
     init(_ arguments: [String] = ProcessInfo.processInfo.arguments) {
         func valeur(_ nom: String) -> String? {
@@ -137,10 +141,11 @@ struct OptionsLancement {
         base = valeur("base") ?? base
         trajet = valeur("trajet").flatMap(EtatTrajet.init)
         arret = valeur("arret").flatMap(TimeInterval.init)
+        script = valeur("script")
     }
 }
 
-enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage, releves, trajets, trajet(UUID) }
+enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage, releves, labo, trajets, trajet(UUID) }
 
 struct RacineVue: View {
     @Environment(Appli.self) private var appli
@@ -148,6 +153,8 @@ struct RacineVue: View {
     @State private var chemin: [Destination] = []
     @State private var cheminHistorique: [Destination] = []
     @State private var cheminReglages: [Destination] = []
+    /// Un lien ouvert depuis Safari : rien ne change sans un oui.
+    @State private var acces: AccesLabo?
     @Namespace private var espace
 
     /// La barre s'efface quand une page est ouverte par-dessus.
@@ -180,6 +187,11 @@ struct RacineVue: View {
             .animation(.snappy(duration: 0.35), value: barre)
             .ignoresSafeArea()
         }
+        .onOpenURL { acces = AccesLabo($0) }
+        .alert("Relier le labo ?", isPresented: Binding(get: { acces != nil }, set: { if !$0 { acces = nil } }), presenting: acces) { a in
+            Button("Relier") { appli.labo.relier(a); (onglet, cheminReglages) = (2, [.labo]) }
+            Button("Annuler", role: .cancel) {}
+        } message: { Text($0.hote) }
         .task {
             switch appli.options.ecran {
             case .detail12V, .remplacement: chemin = [.detail12V]
@@ -193,6 +205,7 @@ struct RacineVue: View {
             case .diagnostic: (onglet, cheminReglages) = (2, [.diagnostic])
             case .etalonnage: (onglet, cheminReglages) = (2, [.etalonnage])
             case .releves: (onglet, cheminReglages) = (2, [.releves])
+            case .labo: (onglet, cheminReglages) = (2, [.labo])
             case .accueil, .saisie, .direct, .boitiers: break
             }
         }
@@ -211,6 +224,7 @@ struct RacineVue: View {
         case .diagnostic: DiagnosticVue()
         case .etalonnage: EtalonnageVue()
         case .releves: RelevesVue()
+        case .labo: LaboVue()
         case .trajets: ReglagesTrajetsVue()
         case .trajet(let id): DetailTrajetVue(id: id)
         }

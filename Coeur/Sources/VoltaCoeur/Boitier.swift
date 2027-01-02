@@ -6,8 +6,8 @@ public protocol Boitier: Sendable {
     func connecter() async throws
     /// Envoie une commande et rend la réponse complète, sans le `>` final.
     func envoyer(_ c: CommandeELM) async throws -> String
-    /// Écoute le bus sans rien y émettre, jusqu'à une trame entière ou la fin du délai. Le filtre est déjà réglé.
-    func ecouter(_ t: Trame, delai: TimeInterval) async throws -> String
+    /// Écoute le bus sans rien y émettre, jusqu'à une trame entière ou la fin du délai. Le filtre est déjà réglé. Sans trame guettée, écoute jusqu'au bout.
+    func ecouter(_ t: Trame?, delai: TimeInterval) async throws -> String
     func deconnecter() async
 }
 

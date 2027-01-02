@@ -58,6 +58,10 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [gpx]
               public.mime-type: [application/gpx+xml]
+        # Le lien qui relie le labo. L'app demande avant d'accepter.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.elprofessorfridg.volta208
+            CFBundleURLSchemes: [volta208]
         # iOS peut réveiller l'app quand le boîtier répond, et la laisse suivre un trajet iPhone verrouillé.
         UIBackgroundModes: [bluetooth-central, location]
     settings:
