@@ -236,7 +236,7 @@ struct BoitierVue: View {
         // Une saisie à la main ou un fichier importé n'est pas un relevé.
         if let m = magasin.mesures.last(where: { [.vgate, .wican, .demo].contains($0.source) }) {
             Bloc {
-                Ligne(icone: "clock.fill", nom: "Dernier relevé", valeur: m.date.formatted(.relative(presentation: .named))) { EmptyView() }
+                Ligne(icone: "clock.fill", nom: "Dernier relevé", valeur: Textes.age(m.date)) { EmptyView() }
             }
         }
         if !liaison.demo {

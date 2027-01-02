@@ -18,13 +18,20 @@ public enum Direct: String, CaseIterable, Codable, Sendable {
 
     /// Lues à chaque tour. La vitesse revient trois fois : c'est elle que l'œil suit.
     static let rapides: [Direct] = [.vitesse, .accelerateur, .frein, .puissanceMoteur, .vitesse, .couple, .regime, .vitesse]
-    /// Une par tour, à tour de rôle.
-    static let lentes: [String: [Direct]] = [
-        "VCU": [.rapport, .mode, .moteur, .rapport, .eauMoteur, .freinParking, .rapport, .eauTraction, .convertisseur, .rapport, .eauChauffage, .exterieur, .batterie12V],
-        "BMS": [.charge, .energie, .batterie, .tension12V, .batterieMin, .batterieMax, .puissancePermise, .rechargePermise],
-        "ailleurs": [.onduleur, .courant12V, .stator, .prise, .rotor],
-        "ABS": [.freinage, .roueAVG, .roueAVD, .lateral, .freinage, .roueARG, .roueARD, .lacet],
+    static let rapidesBMS: [Direct] = [.tension, .courant], rapidesABS: [Direct] = [.pressionFrein, .acceleration, .lateral]
+    /// Un groupe par tour, à tour de rôle. Les quatre roues se lisent ensemble, sinon leurs vitesses ne se comparent pas.
+    static let lentes: [String: [[Direct]]] = [
+        "VCU": [[.rapport], [.mode], [.moteur], [.rapport], [.eauMoteur], [.freinParking], [.rapport], [.eauTraction], [.convertisseur], [.rapport], [.eauChauffage], [.exterieur], [.batterie12V]],
+        "BMS": [[.charge], [.energie], [.batterie], [.tension12V], [.batterieMin], [.batterieMax], [.puissancePermise], [.rechargePermise]],
+        "ailleurs": [[.onduleur], [.stator], [.courant12V], [.prise], [.rotor]],
+        "ABS": [roues, [.freinage], roues, [.lacet]],
     ]
+    private static let roues: [Direct] = [.roueAVG, .roueAVD, .roueARG, .roueARD]
+
+    /// Au-delà, la valeur s'efface. Une température lue il y a 20 secondes dit encore vrai, pas une puissance.
+    public var fraicheur: TimeInterval {
+        (Self.rapides + Self.rapidesBMS + Self.rapidesABS + Self.roues + [.rapport]).contains(self) ? 15 : TableauDeBord.memoire
+    }
 }
 
 /// Lit la voiture en continu pour le tableau de bord. Changer de calculateur coûte trois réglages : on y reste le plus longtemps possible.
@@ -42,19 +49,26 @@ public struct LecteurDirect: Sendable {
         (calculateur, echecs) = (nil, [:])
     }
 
+    /// Les premiers tours lisent tout : l'écran se remplit en quelques secondes.
+    static let remplissage = 3
+
     /// Un tour complet : environ une seconde avec un boîtier Bluetooth. Chaque valeur est rendue dès qu'elle arrive.
     public mutating func tourner(_ b: some Boitier, _ recu: @Sendable (Lecture) async -> Void) async throws {
-        func lente(_ n: String) -> [Direct] {
-            let l = (Direct.lentes[n] ?? []).filter(permis)
-            return l.isEmpty ? [] : [l[tour % l.count]]
+        func lentes(_ n: String, _ rang: Int) -> [Direct] {
+            let g = Direct.lentes[n] ?? []
+            if tour < Self.remplissage {
+                let tous = g.joined().reduce(into: [Direct]()) { if !$0.contains($1) { $0.append($1) } }
+                let part = (tous.count + Self.remplissage - 1) / Self.remplissage
+                return tous.dropFirst(tour * part).prefix(part).filter(permis)
+            }
+            let l = g.map { $0.filter(permis) }.filter { !$0.isEmpty }
+            return l.isEmpty ? [] : l[rang % l.count]
         }
-        for d in (Direct.rapides + lente("VCU")).filter(permis) { try await lire(d, b, recu) }
-        for d in [.tension, .courant].filter(permis) + lente("BMS") { try await lire(d, b, recu) }
-        if tour % 3 == 2 {
-            let l = (Direct.lentes["ailleurs"] ?? []).filter(permis)
-            if !l.isEmpty { try await lire(l[tour / 3 % l.count], b, recu) }
-        }
-        for d in [.pressionFrein, .acceleration].filter(permis) + lente("ABS") { try await lire(d, b, recu) }
+        // La vitesse ferme la marche : même au remplissage, elle ne se fait jamais attendre.
+        for d in (Direct.rapides.dropLast() + lentes("VCU", tour) + Direct.rapides.suffix(1)).filter(permis) { try await lire(d, b, recu) }
+        for d in Direct.rapidesBMS.filter(permis) + lentes("BMS", tour) { try await lire(d, b, recu) }
+        if tour < Self.remplissage || tour % 3 == 2 { for d in lentes("ailleurs", tour / 3) { try await lire(d, b, recu) } }
+        for d in Direct.rapidesABS.filter(permis) + lentes("ABS", tour) { try await lire(d, b, recu) }
         tour += 1
     }
 

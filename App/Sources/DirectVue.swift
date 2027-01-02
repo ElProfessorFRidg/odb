@@ -70,7 +70,7 @@ private enum Serie: Hashable {
     var etendue: ClosedRange<Double> { if case .mesure(let d) = self { d.etendue } else { -60...100 } }
     var decimales: Int { if case .mesure(let d) = self { d.decimales } else { 0 } }
     func points(_ t: TableauDeBord) -> [TableauDeBord.Point] { if case .mesure(let d) = self { t.points[d] ?? [] } else { t.puissances } }
-    func valeur(_ t: TableauDeBord) -> Double? { if case .mesure(let d) = self { t.lue(d, age: 15) } else { t.puissance() } }
+    func valeur(_ t: TableauDeBord) -> Double? { if case .mesure(let d) = self { t.lue(d, age: d.fraicheur) } else { t.puissance() } }
     func texte(_ t: TableauDeBord) -> String { valeur(t).map { "\(Textes.nombre($0, min: decimales, max: decimales)) \(unite)" } ?? "–" }
 }
 
@@ -103,7 +103,7 @@ struct DirectVue: View {
                         if consigne { Consigne { boitier = true } }
                         Compteur(tableau: t, etat: liaison.etat).carte(F.s)
                         if liaison.silence { Raison(texte: "Cette voiture ne diffuse rien ici", icone: "ear.trianglebadge.exclamationmark") }
-                        Pedales(accelerateur: t.lue(.accelerateur, age: 5), freine: t.lue(.frein, age: 5).map { $0 > 0 })
+                        if liaison.lecture.donne.contains(.accelerateur) { Pedales(accelerateur: t.lue(.accelerateur, age: 5), freine: t.lue(.frein, age: 5).map { $0 > 0 }) }
                         CarteCourbe(choix: choix, tableau: t)
                         Grille {
                             ForEach(tuiles, id: \.self) { q in

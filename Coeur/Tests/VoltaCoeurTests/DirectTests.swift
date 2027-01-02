@@ -47,6 +47,38 @@ struct DirectTests {
         #expect(zip(places, places.dropFirst()).allSatisfy { $1 - $0 <= 9 })
     }
 
+    /// L'écran se remplit en trois tours, puis rien ne s'efface entre deux lectures, même avec un boîtier deux fois plus lent que le Vgate.
+    @Test(arguments: [ModeLecture.traction, .freins]) func rienNeClignote(mode: ModeLecture) async throws {
+        let s = Simulateur(.conduite), c = Carnet()
+        try await s.connecter()
+        var l = LecteurDirect(profil: mode.profil), vues: [Direct: [Double]] = [:], lues = 0
+        try await l.preparer(s)
+        for tour in 0..<90 {
+            try await l.tourner(s) { await c.noter($0) }
+            let nouvelles = await c.lectures.dropFirst(lues).map(\.quoi), date = Double(await s.recues.count) * 0.1
+            lues += nouvelles.count
+            for d in nouvelles { vues[d, default: []].append(date) }
+            if tour == LecteurDirect.remplissage - 1 { #expect(Set(vues.keys) == mode.donne, "Manque : \(mode.donne.subtracting(vues.keys))") }
+        }
+        for d in mode.donne {
+            let trou = zip(vues[d]!, vues[d]!.dropFirst()).map { $1 - $0 }.max() ?? .infinity
+            #expect(trou < d.fraicheur, "\(d.rawValue) : \(trou) s sans nouvelle")
+        }
+    }
+
+    /// Lues à des instants différents, les vitesses des roues ne se compareraient pas.
+    @Test func lesQuatreRouesSeLisentEnsemble() async throws {
+        let s = Simulateur(.conduite)
+        try await s.connecter()
+        var l = LecteurDirect(profil: .e208Freins)
+        try await l.preparer(s)
+        for _ in 0..<20 { try await l.tourner(s) { _ in } }
+        let d = await s.recues.filter { $0.hasPrefix("22") }, roues = ["22D402", "22D403", "22D400", "22D401"]
+        // D402 et D403 existent aussi dans la commande : seule la suite des quatre compte.
+        let suites = d.indices.filter { Array(d[$0...].prefix(4)) == roues }
+        #expect(suites.count >= 8)
+    }
+
     @Test func seulsLesCodesDocumentesPartentAuBonCalculateur() async throws {
         let s = Simulateur(.conduite)
         _ = try await conduire(s, tours: 120)
