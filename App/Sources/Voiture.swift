@@ -10,13 +10,17 @@ struct Voiture: View {
     let statut: Color
     /// Contact mis : les feux s'allument.
     var allumee = false
-    /// La grosse batterie recharge la 12 V : l'énergie remonte vers le capot.
-    var recharge = false
+    var flux: Flux?
     var lecture = false
-    /// Distance parcourue depuis la gauche, pour que les roues tournent juste ce qu'il faut.
-    var recul: CGFloat = 0
+    /// Distance parcourue en points : les roues tournent juste ce qu'il faut.
+    var avance: CGFloat = 0
     /// Change pour attirer l'œil sur la 12 V.
     var appel = 0
+    /// Sur un fond sombre, un trait détache la silhouette.
+    var contour = false
+
+    /// D'où vient l'énergie, et où elle va. Le moteur entraîne les roues avant.
+    enum Flux { case vers12V, versRoues, depuisRoues }
 
     static let largeur: CGFloat = 406, hauteur: CGFloat = 144
 
@@ -25,7 +29,8 @@ struct Voiture: View {
             let k = g.size.width / Self.largeur
             ZStack(alignment: .topLeading) {
                 Ellipse().fill(.black.opacity(0.28)).frame(width: 380 * k, height: 7 * k).offset(x: 13 * k, y: 137 * k)
-                Trace.caisse.fill(Color(0x1B0E05))
+                Trace.caisse.fill(LinearGradient(colors: [Color(0x2C180B), Color(0x150A04)], startPoint: .top, endPoint: .center))
+                if contour { Trace.caisse.stroke(Color(Palette.marqueVive), style: StrokeStyle(lineWidth: 2.6 * k, lineJoin: .round)) }
                 ForEach(0..<3) { Trace.vitres[$0].fill(Color(0x4B2B15)) }
                 Trace.portes.stroke(Color(0x3E2312), lineWidth: 1.3 * k)
                 Trace.poignees.stroke(Color(0x5A3519), style: StrokeStyle(lineWidth: 3 * k, lineCap: .round))
@@ -33,10 +38,10 @@ struct Voiture: View {
                 Cellules(niveau: niveau ?? 0, espace: 3 * k, rayon: 3.6 * k, vide: Color(0x43260F), plein: Color(Palette.marqueHaute))
                     .modifier(Balayage(actif: lecture))
                     .frame(width: 161 * k, height: 19 * k).offset(x: 113 * k, y: 97 * k)
-                if recharge { Flux(k: k).frame(width: g.size.width, height: g.size.height) }
                 batterie12V(k).offset(x: 322 * k, y: 56 * k)
                 roue(k).offset(x: 36 * k, y: 78 * k)
                 roue(k).offset(x: 290 * k, y: 78 * k)
+                if let flux { Courant(flux: flux, k: k).id(flux) }
                 Group {
                     Trace.phare.fill(Color(allumee ? 0xFFF3E0 : 0x8A6A50))
                     Trace.griffe.stroke(Color(allumee ? 0xFFF3E0 : 0x8A6A50), style: StrokeStyle(lineWidth: 3 * k, lineCap: .round))
@@ -55,15 +60,17 @@ struct Voiture: View {
             RoundedRectangle(cornerRadius: 3.4 * k).frame(width: 25 * k, height: 17 * k).padding(.top, 3.5 * k)
         }
         .foregroundStyle(statut)
+        .overlay(alignment: .topLeading) { Trace.bornes.stroke(Color(0x1B0E05), style: StrokeStyle(lineWidth: 1.7 * k, lineCap: .round)).frame(width: Self.largeur * k) }
         .phaseAnimator([false, true, false, true, false], trigger: appel) { $0.scaleEffect($1 ? 1.45 : 1, anchor: .bottom) } animation: { _ in .easeInOut(duration: 0.28) }
     }
 
     private func roue(_ k: CGFloat) -> some View {
         ZStack {
             Circle().fill(Color(0x0D0603))
+            if contour { Circle().strokeBorder(Color(0x7A4A26), lineWidth: 2 * k) }
             Circle().fill(Color(0x2A170B)).padding(9.5 * k)
             Jante().stroke(Color(0xC98A5A), style: StrokeStyle(lineWidth: 2.4 * k, lineCap: .round)).padding(10 * k)
-                .rotationEffect(.radians(-Double(recul / (32.5 * k))))
+                .rotationEffect(.radians(Double(avance / (32.5 * k))))
         }
         .frame(width: 65 * k, height: 65 * k)
     }
@@ -122,7 +129,7 @@ struct Balayage: ViewModifier {
         @State private var fin = false
         var body: some View {
             GeometryReader { g in
-                LinearGradient(colors: [.white.opacity(0), .white.opacity(0.7), .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [Color(0xFFE0C2).opacity(0), Color(0xFFE0C2).opacity(0.8), Color(0xFFE0C2).opacity(0)], startPoint: .leading, endPoint: .trailing)
                     .frame(width: g.size.width * 0.34).offset(x: g.size.width * (fin ? 1 : -0.34))
             }
             .onAppear { withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { fin = true } }
@@ -130,13 +137,21 @@ struct Balayage: ViewModifier {
     }
 }
 
-/// Des traits qui avancent du plancher vers la 12 V.
-private struct Flux: View {
+/// Des traits qui avancent dans le sens de l'énergie.
+private struct Courant: View {
+    let flux: Voiture.Flux
     let k: CGFloat
     @Environment(\.accessibilityReduceMotion) private var calme
     @State private var avance = false
     var body: some View {
-        Trace.cable.stroke(Color(Affichage12V.enCharge.encre.sombre), style: StrokeStyle(lineWidth: 3 * k, lineCap: .round, dash: [5 * k, 7 * k], dashPhase: avance ? -12 * k : 0))
+        let couleur = switch flux {
+        case .vers12V: Color(Affichage12V.enCharge.encre.sombre)
+        case .versRoues: Color(Palette.marqueHaute)
+        case .depuisRoues: Color(Affichage12V.bonne.encre.sombre)
+        }
+        let sens: CGFloat = flux == .depuisRoues ? 1 : -1, large: CGFloat = flux == .vers12V ? 3 : 5
+        (flux == .vers12V ? Trace.cable : Trace.arbre)
+            .stroke(couleur, style: StrokeStyle(lineWidth: large * k, lineCap: .round, dash: [5 * k, 9 * k], dashPhase: avance ? sens * 14 * k : 0))
             .onAppear { if !calme { withAnimation(.linear(duration: 0.5).repeatForever(autoreverses: false)) { avance = true } } }
     }
 }
@@ -198,5 +213,7 @@ private struct Trace: Shape {
     static let phare = Trace("M 354 64 C 368 65 381 69 391 76 L 374 76 C 366 75 358 71 354 64 Z")
     static let griffe = Trace("M 391.5 81 L 394 103")
     static let feu = Trace("M 7 70 L 30 67 L 30 74 L 6 77 Z")
+    static let bornes = Trace("M 5 12 L 9 12 M 16 12 L 20 12 M 18 10 L 18 14")
+    static let arbre = Trace("M 281 106 C 292 106 300 110 322 110")
     static let cable = Trace("M 268 94 C 276 76 284 68 320 68")
 }

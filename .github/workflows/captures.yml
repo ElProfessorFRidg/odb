@@ -1,7 +1,7 @@
 name: Captures
 
 # À la demande : depuis l'onglet Actions, ou avec [captures] dans le message du commit.
-# [apercu] ne prend que quelques écrans et deux vidéos, rangés à part sur la branche altstore-source.
+# [apercu] ne prend que quelques écrans et trois vidéos, rangés à part sur la branche altstore-source.
 on:
   push:
     branches: ["**", "!altstore-source"]

@@ -26,8 +26,6 @@ struct Volta208App: App {
 final class Lancement: NSObject, UIApplicationDelegate {
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         _ = Appli.partagee
-        // Les titres des pages ouvertes, avec les mêmes lettres larges que le reste.
-        UINavigationBar.appearance().titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .heavy, width: .expanded), .foregroundColor: UIColor(Color(Palette.texte))]
         return true
     }
 }
@@ -147,8 +145,9 @@ struct RacineVue: View {
             .toolbar(.hidden, for: .tabBar)
         }
         .environment(\.espace, espace)
-        .overlay(alignment: .bottom) {
+        .overlay {
             ZStack(alignment: .bottom) {
+                Color.clear.allowsHitTesting(false)
                 if barre {
                     LinearGradient(colors: [Color(Palette.fond).opacity(0), Color(Palette.fond)], startPoint: .top, endPoint: .bottom)
                         .frame(height: BarreOnglets.place + F.m).allowsHitTesting(false).transition(.opacity)

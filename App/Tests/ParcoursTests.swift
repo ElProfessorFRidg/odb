@@ -128,7 +128,7 @@ final class ParcoursTests: XCTestCase {
             .press(forDuration: 0.5, thenDragTo: courbe.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.5)
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
-        for onglet in ["Historique", "Réglages", "Accueil"] { app.buttons[onglet].tap(); sleep(2) }
+        for onglet in ["Historique", "Réglages", "Historique", "Accueil"] { app.buttons[onglet].tap(); sleep(2) }
         app.buttons["Saisir une tension"].tap()
         let champ = app.textFields["tension"]
         XCTAssertTrue(champ.waitForExistence(timeout: attente))

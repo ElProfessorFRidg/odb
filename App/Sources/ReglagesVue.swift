@@ -93,7 +93,7 @@ struct ReglagesVue: View {
         Button(action: faire) {
             VStack(spacing: F.xxs) {
                 Image(systemName: icone).font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.marque)).frame(height: F.l)
-                Text(nom).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(nom).font(.caption.weight(.semibold)).foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity)
             .carte(F.xs, rayon: F.m)

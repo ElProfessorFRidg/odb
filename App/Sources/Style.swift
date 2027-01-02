@@ -92,6 +92,12 @@ extension View {
     func ecran(_ titre: String) -> some View {
         background(Color(Palette.fond)).navigationTitle(titre).navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color(Palette.fond), for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(titre).font(.large(.headline)).foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.6)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityAddTraits(.isHeader)
+                }
+            }
     }
 
     /// Les formulaires natifs, aux couleurs de l'app.
@@ -273,7 +279,7 @@ struct BarreOnglets: View {
         }
         .padding(F.xxs)
         .surface(Capsule())
-        .shadow(color: .black.opacity(0.34), radius: F.s, y: F.xxs)
+        .background { Capsule().fill(Color(Palette.surface)).shadow(color: .black.opacity(0.21), radius: F.s, y: F.xxs) }
         .animation(.snappy(duration: 0.3), value: onglet)
         .sensoryFeedback(.selection, trigger: onglet)
         .accessibilityElement(children: .contain)
@@ -502,7 +508,7 @@ struct Tuile<Dessin: View>: View {
         VStack(alignment: .leading, spacing: F.xs) {
             dessin.frame(height: F.l)
             VStack(alignment: .leading, spacing: 0) {
-                Valeur(texte: valeur).foregroundStyle(Color(Palette.texte)).contentTransition(.numericText())
+                Valeur(texte: valeur).foregroundStyle(Color(Palette.texte))
                 Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
             }
         }

@@ -125,10 +125,9 @@ struct DirectVue: View {
                         // De 50 kW récupérés à 100 kW fournis, avec le zéro au tiers.
                         JaugeArc(position: puissance.map { ($0 + 50) / 150 }, depart: 1.0 / 3,
                                  couleur: Color((puissance ?? 0) < 0 ? Affichage12V.bonne.encre : Palette.marqueVive), epaisseur: F.l)
-                        VStack(spacing: 0) {
-                            Text(puissance.map { Textes.nombre(abs($0), max: 0) } ?? "–")
-                                .font(.large(76)).lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: 190)
-                            Text("kW").font(.large(.title3)).foregroundStyle(Color(Palette.texteDoux))
+                        VStack(spacing: F.xxs) {
+                            Valeur(texte: puissance.map { Textes.nombre(abs($0), max: 0) + " kW" } ?? "–", police: .large(63), unite: .large(.title3))
+                                .frame(maxWidth: 199)
                             if liaison.etat == .connecte, let puissance {
                                 Label(puissance < 0 ? "Récupère" : "Consomme", systemImage: puissance < 0 ? "arrow.down.left" : "arrow.up.right")
                                     .font(.headline.weight(.bold)).foregroundStyle(Color(puissance < 0 ? Affichage12V.bonne.encre : Palette.marque))
@@ -136,9 +135,10 @@ struct DirectVue: View {
                                 Label(liaison.etat.texte, systemImage: liaison.etat.icone).font(.headline).foregroundStyle(Color(Palette.texteDoux))
                             }
                         }
-                        .padding(.top, F.m)
+                        .padding(.top, F.xxs)
                     }
                     .frame(height: 255)
+                    .overlay(alignment: .bottom) { VoitureEnRoute(puissance: liaison.etat == .connecte ? puissance : nil, niveau: liaison.direct[.charge]).frame(width: 178) }
                     .frame(maxWidth: .infinity)
                     .carte(17)
                     .accessibilityElement(children: .combine)
@@ -171,5 +171,21 @@ struct DirectVue: View {
         }
         .onAppear { liaison.directOuvert = true; UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { liaison.directOuvert = false; UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
+/// Dans l'ouverture de la jauge : les roues tournent, et l'énergie va vers elles ou en revient.
+private struct VoitureEnRoute: View {
+    let puissance: Double?
+    let niveau: Double?
+    @Environment(\.accessibilityReduceMotion) private var calme
+    @State private var depart = Date()
+
+    var body: some View {
+        let roule = abs(puissance ?? 0) >= 1
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !roule || calme)) { t in
+            Voiture(niveau: niveau ?? 0, statut: Color(Affichage12V.enCharge.encre.sombre), allumee: puissance != nil,
+                    flux: !roule ? nil : (puissance ?? 0) < 0 ? .depuisRoues : .versRoues, avance: t.date.timeIntervalSince(depart) * 89, contour: true)
+        }
     }
 }

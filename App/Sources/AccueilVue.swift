@@ -141,7 +141,7 @@ extension Magasin {
 
 /// La voiture sur sa carte orange : la tension de la 12 V en très grand, et ses 30 derniers jours en paysage.
 private struct Carte12V: View {
-    /// Moins de ciel au-dessus du toit, quand une consigne prend de la place.
+    /// Sans paysage ni ciel au-dessus du toit, quand une consigne prend de la place.
     let serree: Bool
     let arrivee: Bool
     @Environment(Magasin.self) private var magasin
@@ -169,8 +169,8 @@ private struct Carte12V: View {
                 ViewThatFits(in: .horizontal) { HStack(spacing: F.xxs) { puces }; VStack(alignment: .leading, spacing: F.xxs) { puces } }
                     .padding(.top, F.xs)
                 Voiture(niveau: arrivee ? magasin.derniere(.charge)?.valeur : 0, statut: Color(affichage.encre.sombre),
-                        allumee: liaison.voitureAllumee || liaison.etat == .lecture, recharge: affichage == .enCharge, lecture: liaison.etat == .lecture,
-                        recul: recul, appel: arrivee && [.faible, .urgent].contains(affichage) ? 1 : 0)
+                        allumee: liaison.voitureAllumee || liaison.etat == .lecture, flux: affichage == .enCharge ? .vers12V : nil, lecture: liaison.etat == .lecture,
+                        avance: -recul, appel: arrivee && [.faible, .urgent].contains(affichage) ? 1 : 0)
                     .offset(x: -recul)
                     .animation(calme ? nil : .timingCurve(0.16, 1, 0.3, 1, duration: 1.3), value: arrivee)
                     .padding(.top, serree ? F.xs : F.l)
@@ -219,7 +219,7 @@ private struct Carte12V: View {
 
     @ViewBuilder private var paysage: some View {
         let jours = magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) })
-        if jours.count > 1 { Paysage(points: jours, couleur: Color(affichage.encre.sombre), visible: arrivee) }
+        if !serree, jours.count > 1 { Paysage(points: jours, couleur: Color(affichage.encre.sombre), visible: arrivee) }
     }
 
     private var vocal: String {
@@ -241,8 +241,11 @@ private struct Paysage: View {
             let debut = Date().addingTimeInterval(-30 * 86400)
             let haut = g.size.height - 158, creux = CGFloat(68), large = g.size.width - F.l
             let segments = Courbe.segments(points.map { (date: $0.jour, valeur: $0.tension) }, trou: 2 * 86400).map { s in
-                s.map { p in
-                    CGPoint(x: max(0, p.date.timeIntervalSince(debut) / (30 * 86400)) * large, y: haut + creux * min(max((12.75 - p.valeur) / 0.85, 0), 1))
+                s.indices.map { i in
+                    // Le boîtier arrondit au dixième : la moyenne de trois jours évite les marches. Le dernier point reste exact.
+                    let voisins = i == s.count - 1 ? s[i...i] : s[max(0, i - 1)...min(s.count - 1, i + 1)]
+                    let v = voisins.map(\.valeur).reduce(0, +) / Double(voisins.count)
+                    return CGPoint(x: max(0, s[i].date.timeIntervalSince(debut) / (30 * 86400)) * large, y: haut + creux * min(max((12.75 - v) / 0.85, 0), 1))
                 }
             }
             Crete(segments: segments, sol: true).fill(Color(0xC24A00).opacity(0.34)).opacity(visible ? 1 : 0)
@@ -260,26 +263,32 @@ private struct Paysage: View {
     }
 }
 
-/// Une ligne souple qui passe par chaque point. Avec `sol`, elle descend jusqu'en bas et se prolonge à droite.
+/// Une ligne souple qui passe par chaque point, coupée là où il manque des jours. Avec `sol`, une seule surface jusqu'en bas.
 private struct Crete: Shape {
     let segments: [[CGPoint]]
     var sol = false
 
     func path(in r: CGRect) -> Path {
-        Path { p in
-            for (i, s) in segments.enumerated() {
-                guard let a = s.first, let b = s.last else { continue }
-                if sol { p.move(to: CGPoint(x: a.x, y: r.maxY)); p.addLine(to: a) } else { p.move(to: a) }
-                for (d, f) in zip(s, s.dropFirst()) {
-                    let m = (d.x + f.x) / 2
-                    p.addCurve(to: f, control1: CGPoint(x: m, y: d.y), control2: CGPoint(x: m, y: f.y))
-                }
-                guard sol else { continue }
-                let fin = i == segments.count - 1 ? r.maxX : b.x
-                p.addLine(to: CGPoint(x: fin, y: b.y))
-                p.addLine(to: CGPoint(x: fin, y: r.maxY))
-                p.closeSubpath()
+        func suivre(_ s: [CGPoint], _ p: inout Path) {
+            for (d, f) in zip(s, s.dropFirst()) {
+                let m = (d.x + f.x) / 2
+                p.addCurve(to: f, control1: CGPoint(x: m, y: d.y), control2: CGPoint(x: m, y: f.y))
             }
+        }
+        return Path { p in
+            guard sol else {
+                for s in segments where !s.isEmpty { p.move(to: s[0]); suivre(s, &p) }
+                return
+            }
+            let tous = segments.flatMap { $0 }
+            guard let a = tous.first, let b = tous.last else { return }
+            p.move(to: CGPoint(x: 0, y: r.maxY))
+            p.addLine(to: CGPoint(x: 0, y: a.y))
+            p.addLine(to: a)
+            suivre(tous, &p)
+            p.addLine(to: CGPoint(x: r.maxX, y: b.y))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+            p.closeSubpath()
         }
     }
 }
@@ -385,6 +394,7 @@ private struct TuilesPack: View {
                 let e = GrosseBatterie(seuils: magasin.seuils).ecartCellules(magasin.mesures)?.ecart
                 Tuile(nom: "Écart cellules", valeur: e.map { "\(Textes.nombre($0, max: 0)) mV" } ?? "–", icone: Grandeur.celluleMin.icone)
             }
+            .contentTransition(.numericText())
         }
         .buttonStyle(Pression())
     }

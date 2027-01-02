@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sur un iPhone 15 simulé. `captures` : une image par écran et par état. `tests` : parcours complet, mise à jour, accessibilité.
-# `apercu` : quelques écrans et deux vidéos, pour juger vite une retouche.
+# `apercu` : quelques écrans et trois vidéos, pour juger vite une retouche.
 set -euo pipefail
 ID=com.elprofessorfridg.volta208
 S=build/captures
@@ -90,7 +90,7 @@ filmer() { # nom de la vidéo, puis commande
   avconvert --source "$S/$nom.mp4" --output "$S/$nom-leger.mp4" --preset Preset960x540 --replace > /dev/null && mv "$S/$nom-leger.mp4" "$S/$nom.mp4"
 }
 
-lancement() { xcrun simctl launch --terminate-running-process "$T" $ID -AppleLanguages "(fr-FR)" -AppleLocale fr_FR -demo bonne -apparence sombre > /dev/null; sleep 5; }
+lancement() { xcrun simctl launch --terminate-running-process "$T" $ID -AppleLanguages "(fr-FR)" -AppleLocale fr_FR -demo bonne -apparence sombre "$@" > /dev/null; sleep 6; }
 
 apercu() {
   S=$S/apercu; mkdir -p "$S"
@@ -104,6 +104,7 @@ apercu() {
   capture texte-accueil -demo bonne -apparence sombre
   xcrun simctl ui "$T" content_size large
   filmer lancement lancement
+  filmer direct lancement -ecran direct
   filmer visite teste test0Visite
 }
 
