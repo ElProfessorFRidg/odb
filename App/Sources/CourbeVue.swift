@@ -66,21 +66,23 @@ struct CourbeVue: View {
                     HStack(alignment: .firstTextBaseline) { valeur(m); Spacer(); provenance(m) }
                     VStack(alignment: .leading, spacing: 2) { valeur(m); provenance(m) }
                 }
-                graphique.dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(height: F.graphe)
+                // Une autre grandeur ou une autre période : la courbe se redessine de gauche à droite.
+                graphique.modifier(Dessin()).id("\(grandeur)\(periode)").dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(height: F.graphe)
             } else {
-                ContentUnavailableView("Aucune mesure", systemImage: "chart.xyaxis.line").frame(height: F.graphe)
+                Vide(icone: "chart.xyaxis.line", texte: "Aucune mesure")
             }
         }
-        .carte()
+        .sensoryFeedback(.selection, trigger: choisie?.id)
+        .carte(17)
     }
 
     private func valeur(_ m: Mesure) -> some View {
-        Text(Textes.valeur(m.valeur, grandeur)).font(.title.weight(.bold)).monospacedDigit().foregroundStyle(Color(Palette.texte))
+        Valeur(texte: Textes.valeur(m.valeur, grandeur), police: .large(.largeTitle), unite: .large(.title3)).foregroundStyle(Color(Palette.texte))
     }
 
     private func provenance(_ m: Mesure) -> some View {
         Text("\(m.date.formatted(.dateTime.day().month(.abbreviated).hour().minute())), \(Textes.nom(m.source).lowercased())")
-            .font(.subheadline).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
+            .font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
     }
 
     private var graphique: some View {
@@ -112,9 +114,10 @@ struct CourbeVue: View {
             ForEach(mesures.filter { incertaines.contains($0.id) }) { m in
                 PointMark(x: .value("Date", m.date), y: .value("Valeur", m.valeur)).symbol(.circle.strokeBorder(lineWidth: 2)).foregroundStyle(Color(Palette.texteDoux))
             }
+            if choisie == nil, let m = points.last { Self.repere(m) }
             if let m = choisie {
                 RuleMark(x: .value("Date", m.date)).foregroundStyle(Color(Palette.texteDoux)).lineStyle(StrokeStyle(lineWidth: 1))
-                PointMark(x: .value("Date", m.date), y: .value("Valeur", m.valeur)).foregroundStyle(Color(Palette.texte)).symbolSize(144)
+                Self.repere(m)
             }
         }
         .chartYScale(domain: d)
@@ -137,9 +140,26 @@ struct CourbeVue: View {
         .accessibilityIdentifier("courbe")
     }
 
+    /// Le point que décrit la ligne du haut.
+    @ChartContentBuilder private static func repere(_ m: Mesure) -> some ChartContent {
+        PointMark(x: .value("Date", m.date), y: .value("Valeur", m.valeur)).foregroundStyle(Color(Palette.surface)).symbolSize(233)
+        PointMark(x: .value("Date", m.date), y: .value("Valeur", m.valeur)).foregroundStyle(Color(Palette.texte)).symbolSize(89)
+    }
+
     private var resume: String {
         let v = mesures.map(\.valeur)
         guard let a = v.min(), let b = v.max(), let d = mesures.last else { return "Courbe vide" }
         return "\(Textes.nom(grandeur)), \(mesures.count) mesures, de \(Textes.valeur(a, grandeur)) à \(Textes.valeur(b, grandeur)), dernière \(Textes.valeur(d.valeur, grandeur)) \(Textes.age(d.date, long: true))"
+    }
+}
+
+/// Découvre le tracé de gauche à droite, sans toucher aux axes.
+private struct Dessin: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var calme
+    @State private var visible = false
+    func body(content: Content) -> some View {
+        content
+            .chartPlotStyle { $0.mask { Rectangle().padding(-F.s).scaleEffect(x: visible || calme ? 1 : 0, anchor: .leading) } }
+            .onAppear { withAnimation(.easeInOut(duration: 0.7)) { visible = true } }
     }
 }

@@ -73,7 +73,7 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(accueil12V(app, "12,55 volts").waitForExistence(timeout: attente))
 
         // Suppression annulée dans l'historique.
-        app.tabBars.buttons["Historique"].tap()
+        app.buttons["Historique"].tap()
         let ligne = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Saisie' AND label CONTAINS '12,55'")).firstMatch
         XCTAssertTrue(ligne.waitForExistence(timeout: attente))
         for _ in 0..<3 where !ligne.isHittable { app.swipeUp() }
@@ -86,7 +86,7 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(ligne.waitForExistence(timeout: attente))
 
         // L'export ouvre l'enregistrement dans Fichiers.
-        app.tabBars.buttons["Réglages"].tap()
+        app.buttons["Réglages"].tap()
         let exporter = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Exporter en CSV'")).firstMatch
         for _ in 0..<3 where !exporter.isHittable { app.swipeUp() }
         exporter.tap()
@@ -106,10 +106,35 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test2MiseAJour() throws {
         let app = lancer("-scenario", "batterieFaible")
         verifierDonnees(app)
-        app.tabBars.buttons["Réglages"].tap()
+        app.buttons["Réglages"].tap()
         for _ in 0..<5 { app.swipeUp() }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '(999)'")).firstMatch.waitForExistence(timeout: attente), "La nouvelle version n'est pas installée")
         photo("parcours-8-mise-a-jour")
+    }
+
+    /// Une visite filmée, pour juger les animations. Lancée seulement par `outils/captures.sh apercu`.
+    @MainActor func test0Visite() throws {
+        let app = lancer("-demo", "bonne", "-apparence", "sombre")
+        XCTAssertTrue(app.buttons["carte12V"].waitForExistence(timeout: attente))
+        sleep(3)
+        app.buttons["Faire un relevé"].tap()
+        sleep(4)
+        app.buttons["carte12V"].tap()
+        sleep(2)
+        app.buttons["1 an"].tap()
+        sleep(2)
+        let courbe = app.descendants(matching: .any)["courbe"].firstMatch
+        courbe.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+            .press(forDuration: 0.5, thenDragTo: courbe.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+        for onglet in ["Historique", "Réglages", "Accueil"] { app.buttons[onglet].tap(); sleep(2) }
+        app.buttons["Saisir une tension"].tap()
+        let champ = app.textFields["tension"]
+        XCTAssertTrue(champ.waitForExistence(timeout: attente))
+        champ.tap()
+        champ.typeText("12,2")
+        sleep(1)
     }
 
     @MainActor private func verifierDonnees(_ app: XCUIApplication) {
@@ -124,7 +149,7 @@ final class ParcoursTests: XCTestCase {
         for theme in ["sombre", "clair"] {
             for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage"] {
                 let app = lancer("-demo", "faible", "-ecran", ecran, "-apparence", theme)
-                XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: attente) || app.tabBars.firstMatch.exists, "\(ecran) reste vide")
+                XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: attente), "\(ecran) reste vide")
                 sleep(1)
                 try app.performAccessibilityAudit(for: [.contrast, .hitRegion, .sufficientElementDescription, .trait]) { p in
                     guard let e = p.element else { return true }

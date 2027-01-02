@@ -13,41 +13,44 @@ struct HistoriqueVue: View {
         let toutes = periode.garder(magasin.mesures.filter { $0.grandeur == grandeur })
         // En charge, la tension écraserait l'échelle : ces mesures restent dans la liste.
         let courbe = toutes.filter { magasin.etats12V[$0.id] != .enCharge }
-        List {
-            VStack(spacing: F.s) {
-                Pastilles(titre: "Valeur", choix: [(.tension12V, "12 V"), (.charge, "Charge"), (.sante, "Santé"), (.temperature, "Temp.")], valeur: $grandeur)
-                CourbeVue(mesures: courbe, grandeur: grandeur, periode: periode,
-                          incertaines: Set(courbe.filter { magasin.etats12V[$0.id] == .incertaine }.map(\.id)), trou: grandeur == .tension12V ? 2.5 * 86400 : 5 * 86400)
-                Pastilles(titre: "Période", choix: Periode.choix, valeur: $periode)
-            }
-            .listRowInsets(EdgeInsets(top: F.s, leading: F.s, bottom: F.s, trailing: F.s))
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-            ForEach(parMois(toutes), id: \.mois) { bloc in
-                Section {
-                    ForEach(bloc.mesures) { m in
-                        // Seule la 12 V se saisit, donc se corrige.
-                        Group {
-                            if m.grandeur == .tension12V { Button { modifiee = m } label: { ligne(m) }.buttonStyle(.plain) } else { ligne(m) }
-                        }
-                        .swipeActions {
-                            Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { magasin.supprimer(m) } }
-                        }
-                    }
-                } header: {
-                    Text(bloc.mois.formatted(.dateTime.month(.wide).year()).capitalized).font(.headline).foregroundStyle(Color(Palette.texte))
+        VStack(spacing: 0) {
+            Entete("Historique") { BoutonRond(icone: "plus", nom: "Ajouter") { saisie = true } }
+            List {
+                VStack(spacing: F.s) {
+                    Pastilles(titre: "Valeur", choix: [(.tension12V, "12 V"), (.charge, "Charge"), (.sante, "Santé"), (.temperature, "Temp.")], valeur: $grandeur)
+                    CourbeVue(mesures: courbe, grandeur: grandeur, periode: periode,
+                              incertaines: Set(courbe.filter { magasin.etats12V[$0.id] == .incertaine }.map(\.id)), trou: grandeur == .tension12V ? 2.5 * 86400 : 5 * 86400)
+                    Pastilles(titre: "Période", choix: Periode.choix, valeur: $periode)
                 }
-                .listRowBackground(Color(Palette.fond))
-                .listRowSeparatorTint(Color(Palette.trait))
+                .listRowInsets(EdgeInsets(top: F.xxs, leading: F.s, bottom: F.s, trailing: F.s))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                ForEach(parMois(toutes), id: \.mois) { bloc in
+                    Section {
+                        ForEach(bloc.mesures) { m in
+                            // Seule la 12 V se saisit, donc se corrige.
+                            Group {
+                                if m.grandeur == .tension12V { Button { modifiee = m } label: { ligne(m) }.buttonStyle(.plain) } else { ligne(m) }
+                            }
+                            .swipeActions {
+                                Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { magasin.supprimer(m) } }
+                            }
+                        }
+                    } header: {
+                        Text(bloc.mois.formatted(.dateTime.month(.wide).year()).capitalized).font(.large(.headline)).foregroundStyle(Color(Palette.texte))
+                    }
+                    .listRowBackground(Color(Palette.fond))
+                    .listRowSeparatorTint(Color(Palette.trait))
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .racine("Historique")
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .ecran("Historique")
-        .toolbar { Button("Ajouter", systemImage: "plus") { saisie = true } }
+        .background(Color(Palette.fond))
         .sheet(item: $modifiee) { SaisieVue(mesure: $0) }
         .sheet(isPresented: $saisie) { SaisieVue() }
-        .overlay(alignment: .bottom) { annulation }
+        .overlay(alignment: .bottom) { annulation.padding(.bottom, BarreOnglets.place - F.s).ignoresSafeArea(.container, edges: .bottom) }
         .task { if appli.options.ecran == .historiquePack { grandeur = .charge } }
     }
 
@@ -59,7 +62,7 @@ struct HistoriqueVue: View {
                 Button("Annuler") { withAnimation { magasin.annulerSuppression() } }.fontWeight(.bold).frame(minHeight: F.xl)
             }
             .padding(.horizontal, F.m)
-            .background(Color(Palette.relief), in: .capsule)
+            .background { Capsule().fill(Color(Palette.relief)).overlay { Capsule().strokeBorder(Color(Palette.lisere)) } }
             .padding(F.s)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: m.id) {
@@ -77,14 +80,14 @@ struct HistoriqueVue: View {
     private func ligne(_ m: Mesure) -> some View {
         let etat = magasin.etats12V[m.id]
         return HStack(spacing: F.s) {
-            Image(systemName: etat == .enCharge ? "bolt.fill" : etat == .incertaine ? "questionmark.circle" : m.grandeur.icone)
-                .foregroundStyle(Color(etat == .incertaine ? Palette.texteDoux : etat == .enCharge ? Affichage12V.enCharge.encre : Palette.marque)).frame(width: F.l)
+            Pictogramme(nom: etat == .enCharge ? "bolt.fill" : etat == .incertaine ? "questionmark" : m.grandeur.icone,
+                        couleur: etat == .incertaine ? Palette.texteDoux : etat == .enCharge ? Affichage12V.enCharge.encre : Palette.marque)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(m.date.formatted(.dateTime.weekday(.abbreviated).day())), \(m.date.formatted(date: .omitted, time: .shortened))").foregroundStyle(Color(Palette.texte))
+                Text("\(m.date.formatted(.dateTime.weekday(.abbreviated).day())), \(m.date.formatted(date: .omitted, time: .shortened))").fontWeight(.medium).foregroundStyle(Color(Palette.texte))
                 Text(Textes.nom(m.source) + (etat == .incertaine ? ", incertaine" : etat == .enCharge ? ", en charge" : "")).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
             Spacer()
-            Text(Textes.valeur(m.valeur, m.grandeur)).font(.body.weight(.bold)).monospacedDigit().foregroundStyle(Color(Palette.texte))
+            Valeur(texte: Textes.valeur(m.valeur, m.grandeur), police: .large(.headline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))
         }
         .frame(minHeight: 45)
         .contentShape(.rect)

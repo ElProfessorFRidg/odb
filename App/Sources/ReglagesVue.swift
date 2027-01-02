@@ -18,57 +18,61 @@ struct ReglagesVue: View {
 
     var body: some View {
         @Bindable var magasin = magasin
-        ScrollView {
-            VStack(spacing: F.s) {
-                Bloc {
-                    Button { boitiers = true } label: { Ligne("powerplug.fill", liaison.nom ?? "Choisir un boîtier", liaison.nom == nil ? "" : liaison.etat.texte) }
-                    Trait()
-                    NavigationLink(value: Destination.etalonnage) {
-                        Ligne("plusminus", "Étalonnage", magasin.etalonnage.map { ($0.decalage > 0 ? "+" : "") + Textes.volts($0.decalage) } ?? "")
-                    }
-                    if liaison.nom != nil, !appli.demo {
+        VStack(spacing: 0) {
+            Entete("Réglages") { EmptyView() }
+            ScrollView {
+                VStack(spacing: F.s) {
+                    Bloc {
+                        Button { boitiers = true } label: { Ligne("powerplug.fill", liaison.nom ?? "Choisir un boîtier", liaison.nom == nil ? "" : liaison.etat.texte) }
                         Trait()
-                        Button(action: liaison.oublier) { Ligne(icone: "xmark.circle.fill", nom: "Oublier ce boîtier", couleur: Affichage12V.urgent.encre) { EmptyView() } }
-                    }
-                }
-                Grille(colonnes: 4) {
-                    action("doc.richtext.fill", "Rapport", "Rapport PDF") { rapport = RapportPDF(magasin) }
-                    action("tablecells.fill", "CSV", "Exporter en CSV") { exporter(csv: true) }
-                    action("externaldrive.fill", "Sauvegarde", "Sauvegarder") { exporter(csv: false) }
-                    action("square.and.arrow.down.fill", "Importer", "Importer") { choixFichier = true }
-                }
-                Bloc {
-                    if refusees {
-                        Button { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { ouvrir(u) } } label: { Ligne("bell.slash.fill", "Notifications refusées", "Autoriser") }
-                        Trait()
-                    }
-                    NavigationLink(value: Destination.seuils) { Ligne("slider.horizontal.3", "Seuils d’alerte") }
-                    Trait()
-                    Toggle(isOn: $magasin.rappel.actif.animation(.snappy)) { Ligne(icone: "alarm.fill", nom: "Rappel") { EmptyView() } }
-                    if magasin.rappel.actif {
-                        HStack {
-                            Picker("Jour", selection: $magasin.rappel.jour) {
-                                ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text(Calendar.current.weekdaySymbols[$0 - 1].capitalized).tag($0) }
-                            }
-                            Spacer()
-                            Picker("Heure", selection: $magasin.rappel.heure) { ForEach(5...12, id: \.self) { Text("\($0) h").tag($0) } }
+                        NavigationLink(value: Destination.etalonnage) {
+                            Ligne("plusminus", "Étalonnage", magasin.etalonnage.map { ($0.decalage > 0 ? "+" : "") + Textes.volts($0.decalage) } ?? "")
                         }
-                        .labelsHidden().padding(.leading, F.m).frame(minHeight: 45)
+                        if liaison.nom != nil, !appli.demo {
+                            Trait()
+                            Button(action: liaison.oublier) { Ligne(icone: "xmark.circle.fill", nom: "Oublier ce boîtier", couleur: Affichage12V.urgent.encre) { EmptyView() } }
+                        }
                     }
+                    Grille(colonnes: 4) {
+                        action("doc.richtext.fill", "Rapport", "Rapport PDF") { rapport = RapportPDF(magasin) }
+                        action("tablecells.fill", "CSV", "Exporter en CSV") { exporter(csv: true) }
+                        action("externaldrive.fill", "Sauvegarde", "Sauvegarder") { exporter(csv: false) }
+                        action("square.and.arrow.down.fill", "Importer", "Importer") { choixFichier = true }
+                    }
+                    Bloc {
+                        if refusees {
+                            Button { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { ouvrir(u) } } label: { Ligne("bell.slash.fill", "Notifications refusées", "Autoriser") }
+                            Trait()
+                        }
+                        NavigationLink(value: Destination.seuils) { Ligne("slider.horizontal.3", "Seuils d’alerte") }
+                        Trait()
+                        Toggle(isOn: $magasin.rappel.actif.animation(.snappy)) { Ligne(icone: "alarm.fill", nom: "Rappel") { EmptyView() } }
+                        if magasin.rappel.actif {
+                            HStack {
+                                Picker("Jour", selection: $magasin.rappel.jour) {
+                                    ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text(Calendar.current.weekdaySymbols[$0 - 1].capitalized).tag($0) }
+                                }
+                                Spacer()
+                                Picker("Heure", selection: $magasin.rappel.heure) { ForEach(5...12, id: \.self) { Text("\($0) h").tag($0) } }
+                            }
+                            .labelsHidden().padding(.leading, F.m).frame(minHeight: 45)
+                        }
+                    }
+                    Pastilles(titre: "Thème", choix: Theme.allCases.map { (valeur: $0, nom: $0.nom) }, valeur: $theme)
+                    Bloc {
+                        Button { withAnimation { appli.basculerDemo() } } label: { Ligne("play.circle.fill", appli.demo ? "Quitter la démo" : "Voir la démo") }
+                        Trait()
+                        NavigationLink(value: Destination.diagnostic) { Ligne("waveform.path.ecg", "Diagnostic") }
+                    }
+                    Text("Volta 208 \(Self.version)\nFormules : EscoEvObdScanner, Esa Pelttari, CC BY 4.0")
+                        .font(.footnote).multilineTextAlignment(.center).foregroundStyle(Color(Palette.texteDoux))
                 }
-                Pastilles(titre: "Thème", choix: Theme.allCases.map { (valeur: $0, nom: $0.nom) }, valeur: $theme)
-                Bloc {
-                    Button { withAnimation { appli.basculerDemo() } } label: { Ligne("play.circle.fill", appli.demo ? "Quitter la démo" : "Voir la démo") }
-                    Trait()
-                    NavigationLink(value: Destination.diagnostic) { Ligne("waveform.path.ecg", "Diagnostic") }
-                }
-                Text("Volta 208 \(Self.version)\nFormules : EscoEvObdScanner, Esa Pelttari, CC BY 4.0")
-                    .font(.footnote).multilineTextAlignment(.center).foregroundStyle(Color(Palette.texteDoux))
+                .buttonStyle(.plain)
+                .padding(.horizontal, F.s).padding(.top, F.xxs)
             }
-            .buttonStyle(.plain)
-            .padding(F.s)
+            .racine("Réglages")
         }
-        .ecran("Réglages")
+        .background(Color(Palette.fond))
         .sheet(isPresented: $boitiers) { ChoixBoitierVue() }
         .sheet(item: $apercu) { ImportVue(apercu: $0) { message = $0 } }
         .sheet(item: $rapport) { RapportApercuVue(rapport: $0) }
@@ -88,12 +92,13 @@ struct ReglagesVue: View {
     private func action(_ icone: String, _ nom: String, _ vocal: String, _ faire: @escaping () -> Void) -> some View {
         Button(action: faire) {
             VStack(spacing: F.xxs) {
-                Image(systemName: icone).font(.title3).foregroundStyle(Color(Palette.marque)).frame(height: F.l)
-                Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: icone).font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.marque)).frame(height: F.l)
+                Text(nom).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity)
             .carte(F.xs, rayon: F.m)
         }
+        .buttonStyle(Pression())
         .accessibilityLabel(vocal)
     }
 
@@ -211,7 +216,8 @@ struct SeuilsVue: View {
         ScrollView {
             VStack(spacing: F.s) {
                 Bloc {
-                    zones.padding(.top, F.m).padding(.bottom, F.xs)
+                    // Les zones bougent avec les réglages, autour de la dernière tension au repos.
+                    BarreZones(zones: magasin.zones12V, position: magasin.bilan.derniereAuRepos.map { Magasin.position($0.valeur) }).padding(.top, F.m).padding(.bottom, F.xs)
                     // Chaque seuil reste sous le précédent.
                     reglage(.surveiller, \.bonne, (s.faible + 0.05)...12.8)
                     Trait()
@@ -227,7 +233,7 @@ struct SeuilsVue: View {
                     }
                 }
                 Bloc {
-                    Text("Garantie").font(.headline).padding(.top, F.s)
+                    Text("Garantie").font(.large(.headline)).padding(.top, F.s)
                     Reglage(icone: "heart.fill", nom: "Santé", valeur: "\(Textes.nombre(s.garantieSante)) %") { magasin.seuils.garantieSante = borner(s.garantieSante + 5 * $0, 50...90) }
                     Trait()
                     Reglage(icone: "calendar", nom: "Durée", valeur: "\(s.garantieAnnees) ans") { magasin.seuils.garantieAnnees = Int(borner(Double(s.garantieAnnees) + $0, 1...15)) }
@@ -239,17 +245,6 @@ struct SeuilsVue: View {
             .padding(F.s)
         }
         .ecran("Seuils")
-    }
-
-    /// La jauge de l'accueil, mise à plat.
-    private var zones: some View {
-        GeometryReader { g in
-            ForEach(Array(magasin.zones12V.enumerated()), id: \.offset) { _, z in
-                Capsule().fill(z.couleur).frame(width: max(0, (z.a - z.de) * g.size.width - 3)).offset(x: z.de * g.size.width)
-            }
-        }
-        .frame(height: F.s)
-        .accessibilityHidden(true)
     }
 
     private func borner(_ v: Double, _ b: ClosedRange<Double>) -> Double { min(b.upperBound, max(b.lowerBound, v)) }
@@ -303,7 +298,7 @@ struct EtalonnageVue: View {
     private func colonne(_ icone: String, _ nom: String, @ViewBuilder _ v: () -> some View) -> some View {
         VStack(spacing: F.xs) {
             Image(systemName: icone).font(.title2).foregroundStyle(Color(Palette.marque)).frame(height: F.l).accessibilityHidden(true)
-            v().font(.system(size: F.l, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.5).frame(height: 45)
+            v().font(.large(F.l)).foregroundStyle(Color(Palette.texte)).lineLimit(1).minimumScaleFactor(0.5).frame(height: 45)
             Text(nom).font(.subheadline).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
@@ -318,7 +313,7 @@ struct DiagnosticVue: View {
     var body: some View {
         ScrollView {
             if liaison.journal.lignes.isEmpty {
-                ContentUnavailableView("Aucun échange", systemImage: "waveform.path.ecg")
+                Vide(icone: "waveform.path.ecg", texte: "Aucun échange").padding(F.s)
             } else {
                 LazyVStack(alignment: .leading, spacing: F.xxs) {
                     ForEach(Array(liaison.journal.lignes.suffix(233).enumerated().reversed()), id: \.offset) { _, l in

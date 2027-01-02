@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import VoltaCoeur
 
@@ -9,28 +8,41 @@ struct AccueilVue: View {
     @State private var saisie = false
     @State private var boitiers = false
     @State private var direct = false
+    /// Vrai dès que l'écran s'affiche : la voiture arrive, les cartes montent. Une seule fois par lancement.
+    @State private var arrivee = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: F.s) {
-                entete
-                if let e = magasin.erreurBase { ErreurBaseVue(detail: e) }
-                Consigne(boitiers: $boitiers)
-                if let m = magasin.aConfirmer { ConfirmationRepos(mesure: m) }
-                Carte12V(courbe: !bande)
-                CartePack(direct: $direct)
-                TuilesPack()
-                if let a = magasin.alertes.first {
-                    NavigationLink(value: Destination.alertes) { LigneAlerte(alerte: a, courte: true).carte(F.s, rayon: F.m) }.buttonStyle(.plain)
+        VStack(spacing: 0) {
+            entete
+            ScrollView {
+                VStack(spacing: F.s) {
+                    if let e = magasin.erreurBase { ErreurBaseVue(detail: e) }
+                    Consigne(boitiers: $boitiers)
+                    if let m = magasin.aConfirmer { ConfirmationRepos(mesure: m).transition(.scale(scale: 0.9).combined(with: .opacity)) }
+                    Carte12V(serree: bande, arrivee: arrivee)
+                    CartePack(direct: $direct, arrivee: arrivee).arrivee(1, arrivee)
+                    TuilesPack().arrivee(2, arrivee)
+                    if let a = magasin.alertes.first {
+                        NavigationLink(value: Destination.alertes) { LigneAlerte(alerte: a, courte: true).carte(F.s, rayon: F.m) }.buttonStyle(Pression())
+                            .arrivee(3, arrivee).transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
+                .padding(.horizontal, F.s)
+                .padding(.top, F.xxs)
+                .animation(.snappy, value: liaison.etat)
+                .animation(.snappy, value: magasin.alertes.first?.id)
             }
-            .padding(.horizontal, F.s)
-            .padding(.bottom, F.s)
+            .racine("Accueil")
         }
-        .scrollBounceBehavior(.basedOnSize)
         .background(Color(Palette.fond))
-        .toolbar(.hidden, for: .navigationBar)
-        .navigationTitle("Accueil")
+        .onAppear { arrivee = true }
+        .sensoryFeedback(trigger: liaison.etat) { avant, apres in
+            switch apres {
+            case .connecte: avant == .lecture ? .success : nil
+            case .endormi, .voitureMuette: .warning
+            default: nil
+            }
+        }
         .sheet(isPresented: $saisie) { SaisieVue() }
         .sheet(isPresented: $boitiers) { ChoixBoitierVue() }
         .fullScreenCover(isPresented: $direct) { DirectVue() }
@@ -44,20 +56,21 @@ struct AccueilVue: View {
         }
     }
 
-    /// Une consigne ou une question prend la place de la petite courbe : tout reste visible sans défiler.
-    private var bande: Bool { magasin.aConfirmer != nil || [.endormi, .voitureMuette, .bluetoothCoupe, .autorisationRefusee].contains(liaison.etat) }
+    /// Une consigne ou une question resserre la carte de la voiture : tout reste visible sans défiler.
+    private var bande: Bool { magasin.aConfirmer != nil || [.endormi, .voitureMuette, .bluetoothCoupe, .autorisationRefusee, .aucun].contains(liaison.etat) }
 
     private var entete: some View {
-        HStack(spacing: F.xs) {
-            Label(appli.demo ? "Démo" : liaison.etat.texte, systemImage: appli.demo ? "play.circle" : liaison.etat.icone)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(Color(liaison.etat == .connecte && !appli.demo ? Palette.texte : Palette.texteDoux))
-                .padding(.horizontal, F.s)
-                .frame(minHeight: F.l)
-                .background(Color(Palette.surface), in: .capsule)
-            Spacer(minLength: 0)
+        Entete(titre: "e-208") {
+            HStack(spacing: F.xxs) {
+                Image(systemName: appli.demo ? "play.circle" : liaison.etat.icone).symbolEffect(.variableColor.iterative, isActive: liaison.occupe)
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(Color(appli.demo || liaison.etat != .connecte ? Palette.texteDoux : Affichage12V.bonne.encre))
+                Text(appli.demo ? "Démo" : liaison.etat.texte).foregroundStyle(Color(Palette.texteDoux)).contentTransition(.opacity)
+            }
+            .font(.footnote.weight(.semibold))
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+        } boutons: {
             BoutonRond(icone: "plus", nom: "Saisir une tension") { saisie = true }
             if liaison.nom != nil {
                 BoutonRond(icone: "arrow.clockwise", nom: "Faire un relevé", plein: true, progression: liaison.occupe ? liaison.progression : nil, action: liaison.relever)
@@ -74,7 +87,7 @@ private struct Consigne: View {
 
     var body: some View {
         switch liaison.etat {
-        case .aucun: Button("Connecter mon boîtier") { boitiers = true }.buttonStyle(BoutonPlein())
+        case .aucun: Button { boitiers = true } label: { Label("Connecter mon boîtier", systemImage: "powerplug.fill") }.buttonStyle(BoutonDoux())
         case .endormi: bande("powerplug.fill", "Rebranche le boîtier", "Réessayer", liaison.relever)
         case .voitureMuette: bande("key.fill", "Mets le contact", "Réessayer", liaison.relever)
         case .bluetoothCoupe: bande("antenna.radiowaves.left.and.right.slash", "Active le Bluetooth", nil, {})
@@ -99,7 +112,7 @@ private struct Consigne: View {
 
     private func consigne(_ icone: String, _ texte: String) -> some View {
         Label { Text(texte).font(.body.weight(.semibold)).foregroundStyle(Color(Palette.texte)) } icon: {
-            Image(systemName: icone).foregroundStyle(Color(Palette.marque))
+            Image(systemName: icone).foregroundStyle(Color(Palette.marque)).symbolEffect(.pulse)
         }
         .padding(.leading, F.xxs).frame(minHeight: F.xl)
     }
@@ -126,91 +139,87 @@ extension Magasin {
     }
 }
 
+/// La voiture sur sa carte orange : la tension de la 12 V en très grand, et ses 30 derniers jours en paysage.
 private struct Carte12V: View {
-    let courbe: Bool
+    /// Moins de ciel au-dessus du toit, quand une consigne prend de la place.
+    let serree: Bool
+    let arrivee: Bool
     @Environment(Magasin.self) private var magasin
+    @Environment(Liaison.self) private var liaison
     @Environment(\.dynamicTypeSize) private var taille
+    @Environment(\.accessibilityReduceMotion) private var calme
 
     private var affichage: Affichage12V { Affichage12V(magasin.bilan) }
     private var mesure: Mesure? { magasin.bilan.enCharge ? magasin.bilan.derniere : magasin.bilan.derniereAuRepos ?? magasin.bilan.derniere }
     private var ancienne: Bool { mesure.map { Date().timeIntervalSince($0.date) > magasin.seuils.donneesAnciennes } ?? false }
+    /// Assez loin pour partir hors de la carte.
+    private var recul: CGFloat { arrivee || calme ? 0 : 420 }
 
     var body: some View {
         NavigationLink(value: Destination.detail12V) {
-            VStack(spacing: F.xs) {
-                if taille.isAccessibilitySize {
-                    Text("Batterie 12 V").font(.headline)
-                    jauge
-                    age
-                    charge
-                } else {
-                    ZStack(alignment: .top) {
-                        jauge
-                        VStack {
-                            HStack(alignment: .top) { Text("12 V").font(.headline); Spacer(); tendance }
-                            Spacer()
-                            // Dans l'ouverture de l'arc.
-                            HStack(spacing: F.s) { age; charge }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: 165)
-                        }
-                    }
-                    .frame(height: taille > .xLarge ? 215 : 199)
+            VStack(alignment: .leading, spacing: 0) {
+                let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: F.xxs)) : AnyLayout(HStackLayout(alignment: .top, spacing: F.xs))
+                d {
+                    Valeur(texte: mesure.map { "\(Textes.nombre($0.valeur, min: 1, max: 2)) V" } ?? "–", police: .large(63), unite: .large(F.m + F.xxs), douce: Color(Palette.surMarque))
+                        .contentTransition(.numericText())
+                        .frame(height: 63)
+                    if !taille.isAccessibilitySize { Spacer(minLength: 0) }
+                    etat.layoutPriority(1)
                 }
-                let jours = magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) })
-                if courbe, jours.count > 1 { MiniCourbe(points: jours).frame(height: F.l) }
+                ViewThatFits(in: .horizontal) { HStack(spacing: F.xxs) { puces }; VStack(alignment: .leading, spacing: F.xxs) { puces } }
+                    .padding(.top, F.xs)
+                Voiture(niveau: arrivee ? magasin.derniere(.charge)?.valeur : 0, statut: Color(affichage.encre.sombre),
+                        allumee: liaison.voitureAllumee || liaison.etat == .lecture, recharge: affichage == .enCharge, lecture: liaison.etat == .lecture,
+                        recul: recul, appel: arrivee && [.faible, .urgent].contains(affichage) ? 1 : 0)
+                    .offset(x: -recul)
+                    .animation(calme ? nil : .timingCurve(0.16, 1, 0.3, 1, duration: 1.3), value: arrivee)
+                    .padding(.top, serree ? F.xs : F.l)
             }
-            .foregroundStyle(Color(Palette.texte))
-            .carte()
-            .contentShape(.rect)
+            .foregroundStyle(Color(Palette.surMarque))
+            .padding(.horizontal, 17).padding(.top, F.s).padding(.bottom, F.xs)
+            .background { paysage }
+            .background(LinearGradient(colors: [Color(Palette.marqueHaute), Color(Palette.marqueBasse)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(.rect(cornerRadius: F.l, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: F.l, style: .continuous).strokeBorder(.white.opacity(0.21)) }
+            .contentShape(.rect(cornerRadius: F.l))
+            .animation(.smooth(duration: 0.4), value: affichage)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pression())
+        .depart(.detail12V)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(vocal)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("carte12V")
     }
 
-    private var jauge: some View {
-        ZStack {
-            JaugeArc(position: mesure.map { Magasin.position($0.valeur) }, couleur: Color(affichage.encre), zones: magasin.zones12V)
-            VStack(spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(mesure.map { Textes.nombre($0.valeur, min: 1, max: 2) } ?? "–")
-                        .font(.system(size: F.xl, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
-                    if mesure != nil { Text("V").font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .frame(maxWidth: 153)
-                Label(affichage.mot, systemImage: affichage.icone)
-                    .font(.headline).foregroundStyle(Color(affichage.encre)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            }
-            .padding(.top, 45)
-        }
-        .frame(height: 199)
+    private var etat: some View {
+        Label { Text(affichage.mot) } icon: { Image(systemName: affichage.icone).contentTransition(.symbolEffect(.replace)) }
+            .font(.headline.weight(.bold)).lineLimit(1)
+            .foregroundStyle(Color(affichage.encre.sombre))
+            .padding(.horizontal, 15).frame(minHeight: 42)
+            .background(Color(Palette.surMarque), in: .capsule)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    @ViewBuilder private var tendance: some View {
+    @ViewBuilder private var puces: some View {
+        let fond = Color(Palette.surMarque).opacity(0.12), encre = Color(Palette.surMarque)
+        if let m = mesure {
+            Puce(texte: Textes.age(m.date).replacingOccurrences(of: "il y a ", with: ""), icone: "clock",
+                 encre: ancienne ? Color(Affichage12V.surveiller.encre.sombre) : encre, fond: ancienne ? encre : fond)
+        }
+        if let m = magasin.bilan.derniereAuRepos, !magasin.bilan.enCharge {
+            Puce(texte: "≈ \(Textes.nombre(Batterie12V.chargeEstimee(m.valeur), max: 0)) %", encre: encre, fond: fond)
+        }
         if case .mesuree(let v) = magasin.bilan.tendance {
             let baisse = v <= -0.05, hausse = v >= 0.05
-            Label(baisse || hausse ? Textes.nombre(v, min: 1, max: 2) + " V" : "Stable",
-                  systemImage: baisse ? "arrow.down.right" : hausse ? "arrow.up.right" : "arrow.right")
-                .foregroundStyle(Color(v <= -magasin.seuils.baisseMensuelle ? Affichage12V.surveiller.encre : Palette.texteDoux))
-                .font(.subheadline.weight(.semibold))
+            Puce(texte: baisse || hausse ? Textes.nombre(v, min: 1, max: 2) + " V" : "stable",
+                 icone: baisse ? "arrow.down.right" : hausse ? "arrow.up.right" : "arrow.right", encre: encre, fond: fond)
         }
     }
 
-    @ViewBuilder private var age: some View {
-        if let m = mesure {
-            Label(Textes.age(m.date).replacingOccurrences(of: "il y a ", with: ""), systemImage: "clock")
-                .font(.subheadline.weight(ancienne ? .bold : .medium))
-                .foregroundStyle(Color(ancienne ? Affichage12V.surveiller.encre : Palette.texteDoux))
-        }
-    }
-
-    @ViewBuilder private var charge: some View {
-        if let m = magasin.bilan.derniereAuRepos, !magasin.bilan.enCharge {
-            Text("≈ \(Textes.nombre(Batterie12V.chargeEstimee(m.valeur), max: 0)) %").font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
-        }
+    @ViewBuilder private var paysage: some View {
+        let jours = magasin.regles.parJour(magasin.auRepos.filter { $0.date > Date().addingTimeInterval(-30 * 86400) })
+        if jours.count > 1 { Paysage(points: jours, couleur: Color(affichage.encre.sombre), visible: arrivee) }
     }
 
     private var vocal: String {
@@ -219,32 +228,59 @@ private struct Carte12V: View {
     }
 }
 
-/// Les 30 derniers jours, sans axes : la forme suffit ici.
-private struct MiniCourbe: View {
+/// Les 30 derniers jours de la 12 V, en relief derrière la voiture. Sans axes : la forme suffit ici.
+private struct Paysage: View {
     let points: [(jour: Date, tension: Double)]
+    let couleur: Color
+    let visible: Bool
+    @Environment(\.accessibilityReduceMotion) private var calme
 
     var body: some View {
-        let s = Courbe.segments(points.map { (date: $0.jour, valeur: $0.tension) }, trou: 2 * 86400)
-        let v = points.map(\.tension)
-        let bas = min(v.min() ?? 12, 12.3) - 0.08, haut = max(v.max() ?? 12.7, 12.7) + 0.05
-        Chart {
-            ForEach(Array(s.enumerated()), id: \.offset) { i, segment in
-                ForEach(segment, id: \.date) { p in
-                    AreaMark(x: .value("Jour", p.date), yStart: .value("Bas", bas), yEnd: .value("Tension", p.valeur), series: .value("Partie", i))
-                        .foregroundStyle(LinearGradient(colors: [Color(Palette.marqueVive).opacity(0.34), Color(Palette.marqueVive).opacity(0)], startPoint: .top, endPoint: .bottom))
-                    LineMark(x: .value("Jour", p.date), y: .value("Tension", p.valeur), series: .value("Partie", i))
-                        .foregroundStyle(Color(Palette.marque))
-                        .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+        GeometryReader { g in
+            // Entre le bas des étiquettes et le capot, de 12,75 V à 11,9 V.
+            let debut = Date().addingTimeInterval(-30 * 86400)
+            let haut = g.size.height - 158, creux = CGFloat(68), large = g.size.width - F.l
+            let segments = Courbe.segments(points.map { (date: $0.jour, valeur: $0.tension) }, trou: 2 * 86400).map { s in
+                s.map { p in
+                    CGPoint(x: max(0, p.date.timeIntervalSince(debut) / (30 * 86400)) * large, y: haut + creux * min(max((12.75 - p.valeur) / 0.85, 0), 1))
                 }
-                .interpolationMethod(.monotone)
             }
-            if let d = s.last?.last { PointMark(x: .value("Jour", d.date), y: .value("Tension", d.valeur)).symbolSize(89).foregroundStyle(Color(Palette.texte)) }
+            Crete(segments: segments, sol: true).fill(Color(0xC24A00).opacity(0.34)).opacity(visible ? 1 : 0)
+                .animation(calme ? nil : .easeOut(duration: 0.8).delay(0.5), value: visible)
+            Crete(segments: segments).trim(from: 0, to: visible ? 1 : 0)
+                .stroke(Color(Palette.surMarque), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                .animation(calme ? nil : .easeInOut(duration: 1.1).delay(0.2), value: visible)
+            if let p = segments.last?.last {
+                Circle().fill(couleur).padding(3).background(Color(Palette.surMarque), in: .circle).frame(width: 14, height: 14)
+                    .scaleEffect(visible ? 1 : 0.01).position(p)
+                    .animation(calme ? nil : .spring(duration: 0.4, bounce: 0.4).delay(1.2), value: visible)
+            }
         }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartXScale(domain: Date().addingTimeInterval(-30 * 86400)...Date().addingTimeInterval(43200))
-        .chartYScale(domain: bas...haut)
         .accessibilityHidden(true)
+    }
+}
+
+/// Une ligne souple qui passe par chaque point. Avec `sol`, elle descend jusqu'en bas et se prolonge à droite.
+private struct Crete: Shape {
+    let segments: [[CGPoint]]
+    var sol = false
+
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            for (i, s) in segments.enumerated() {
+                guard let a = s.first, let b = s.last else { continue }
+                if sol { p.move(to: CGPoint(x: a.x, y: r.maxY)); p.addLine(to: a) } else { p.move(to: a) }
+                for (d, f) in zip(s, s.dropFirst()) {
+                    let m = (d.x + f.x) / 2
+                    p.addCurve(to: f, control1: CGPoint(x: m, y: d.y), control2: CGPoint(x: m, y: f.y))
+                }
+                guard sol else { continue }
+                let fin = i == segments.count - 1 ? r.maxX : b.x
+                p.addLine(to: CGPoint(x: fin, y: b.y))
+                p.addLine(to: CGPoint(x: fin, y: r.maxY))
+                p.closeSubpath()
+            }
+        }
     }
 }
 
@@ -264,7 +300,7 @@ private struct ConfirmationRepos: View {
 
     private var question: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Éteinte depuis 2 h ?").font(.headline).foregroundStyle(Color(Palette.texte))
+            Text("Éteinte depuis 2 h ?").font(.headline.weight(.bold)).foregroundStyle(Color(Palette.texte))
             Text("\(Textes.volts(mesure.valeur)), \(mesure.date.formatted(date: .omitted, time: .shortened))")
                 .font(.subheadline).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
         }
@@ -286,48 +322,49 @@ private struct ConfirmationRepos: View {
 // MARK: Grosse batterie
 
 private struct CartePack: View {
-    @Environment(Appli.self) private var appli
     @Environment(Magasin.self) private var magasin
     @Environment(Liaison.self) private var liaison
     @Environment(\.dynamicTypeSize) private var taille
+    @Environment(\.accessibilityReduceMotion) private var calme
     @Binding var direct: Bool
+    let arrivee: Bool
 
     var body: some View {
-        let c = magasin.derniere(.charge)
+        let c = magasin.derniere(.charge), niveau = arrivee ? c?.valeur ?? 0 : 0
         VStack(spacing: F.s) {
             NavigationLink(value: Destination.detailPack) {
                 VStack(spacing: F.s) {
-                    let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: F.xs))
+                    let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: F.xxs))
                     d {
-                        HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            Text(c.map { Textes.nombre($0.valeur, max: 0) } ?? "–").font(.system(size: 42, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
-                            Text("%").font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux))
+                        Valeur(texte: c.map { Textes.nombre($0.valeur, max: 0) + " %" } ?? "–", police: .large(42), unite: .large(F.m)).contentTransition(.numericText())
+                            .frame(height: 42)
+                        if !taille.isAccessibilitySize { Spacer(minLength: 0) }
+                        // L'âge de la 12 V est déjà au-dessus : celui-ci n'apparaît que s'il en diffère.
+                        if let c, let v = magasin.bilan.derniereAuRepos ?? magasin.bilan.derniere, abs(c.date.timeIntervalSince(v.date)) > 3600 {
+                            Puce(texte: Textes.age(c.date).replacingOccurrences(of: "il y a ", with: ""), icone: "clock", encre: Color(Palette.texteDoux))
                         }
-                        if let c {
-                            Label(Textes.age(c.date).replacingOccurrences(of: "il y a ", with: ""), systemImage: "clock")
-                                .font(.subheadline.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).padding(.leading, F.xxs)
-                        }
-                        if !taille.isAccessibilitySize { Spacer() }
-                        if let e = magasin.derniere(.energie) {
-                            Label(Textes.valeur(e.valeur, .energie), systemImage: "bolt.fill").font(.headline).monospacedDigit().foregroundStyle(Color(Palette.texte))
-                        }
+                        if let e = magasin.derniere(.energie) { Puce(texte: Textes.valeur(e.valeur, .energie), icone: "bolt.fill") }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Cellules(niveau: c?.valeur ?? 0)
+                    Cellules(niveau: niveau).modifier(Balayage(actif: liaison.etat == .lecture)).frame(height: 45)
+                        .animation(calme ? nil : .smooth(duration: 0.9).delay(0.35), value: arrivee)
+                        .animation(.smooth(duration: 0.6), value: c?.valeur)
                 }
                 .foregroundStyle(Color(Palette.texte))
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Pression())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(c.map { "Grosse batterie, charge \(Textes.nombre($0.valeur, max: 0)) %, \(Textes.age($0.date, long: true))" } ?? "Grosse batterie, aucune mesure")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("cartePack")
             if liaison.voitureAllumee {
                 Button { direct = true } label: { Label("En direct", systemImage: "waveform.path.ecg") }.buttonStyle(BoutonPlein())
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
         }
-        .carte()
+        .carte(17)
+        .depart(.detailPack)
     }
 }
 
@@ -349,7 +386,7 @@ private struct TuilesPack: View {
                 Tuile(nom: "Écart cellules", valeur: e.map { "\(Textes.nombre($0, max: 0)) mV" } ?? "–", icone: Grandeur.celluleMin.icone)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pression())
     }
 }
 
@@ -381,7 +418,7 @@ struct AlertesVue: View {
     var body: some View {
         ScrollView {
             if magasin.alertes.isEmpty {
-                ContentUnavailableView("Aucune alerte", systemImage: "bell")
+                Vide(icone: "bell", texte: "Aucune alerte").padding(F.s)
             } else {
                 LazyVStack(spacing: F.xs) { ForEach(magasin.alertes) { LigneAlerte(alerte: $0).carte(F.s, rayon: F.m) } }.padding(F.s)
             }

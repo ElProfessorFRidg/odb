@@ -58,15 +58,16 @@ struct ChoixBoitierVue: View {
                             fermer()
                         } label: {
                             HStack {
-                                Image(systemName: "powerplug.fill").foregroundStyle(Color(Palette.marque))
-                                Text(b.nom).font(.headline).foregroundStyle(Color(Palette.texte))
+                                Pictogramme(nom: "powerplug.fill")
+                                Text(b.nom).font(.large(.headline)).foregroundStyle(Color(Palette.texte))
                                 Spacer()
                                 Image(systemName: "cellularbars", variableValue: Double(min(max(b.signal + 100, 10), 60)) / 60).foregroundStyle(Color(Palette.texte))
                             }
                             .frame(minHeight: F.l)
                             .carte(F.s, rayon: F.m)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(Pression())
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
                 .foregroundStyle(Color(Palette.texte))
@@ -75,29 +76,37 @@ struct ChoixBoitierVue: View {
             .ecran("Boîtier")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fermer() } } }
         }
+        .sensoryFeedback(.success, trigger: liaison.trouves.count) { $1 > $0 }
         .onAppear { liaison.chercher() }
         .onDisappear { liaison.arreterRecherche() }
     }
 }
 
+/// Des ondes partent de la voiture tant que la recherche dure.
 private struct Radar: View {
     let actif: Bool
     @Environment(\.accessibilityReduceMotion) private var calme
-    @State private var onde = false
 
     var body: some View {
         ZStack {
             ForEach(0..<3) { i in
-                Circle().stroke(Color(Palette.marque).opacity(1 - Double(i) * 0.3), lineWidth: 3)
-                    .frame(width: F.xxl + CGFloat(i) * F.xl)
-                    .scaleEffect(onde && actif && !calme ? 1.06 : 1)
-                    .animation(actif && !calme ? .easeInOut(duration: 1.3).repeatForever().delay(Double(i) * 0.2) : .default, value: onde)
+                Circle().stroke(Color(Palette.lisere), lineWidth: 2).frame(width: F.xxl + CGFloat(i) * 72)
             }
-            Circle().fill(Color(Palette.marqueVive)).frame(width: F.xl)
-            Image(systemName: "car.fill").font(.title2).foregroundStyle(Color(Palette.surMarque)).dynamicTypeSize(.large)
+            if actif, !calme { ForEach(0..<3) { Onde(attente: Double($0) * 0.8) } }
+            Circle().fill(Color(Palette.marqueVive)).frame(width: F.xxl)
+            Voiture(niveau: 0, statut: Color(0x8A6A50)).frame(width: 63)
         }
-        .onAppear { onde = true }
+        .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
+    }
+
+    private struct Onde: View {
+        let attente: Double
+        @State private var loin = false
+        var body: some View {
+            Circle().stroke(Color(Palette.marque), lineWidth: 3).frame(width: F.xxl).scaleEffect(loin ? 2.6 : 1).opacity(loin ? 0 : 0.9)
+                .onAppear { withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false).delay(attente)) { loin = true } }
+        }
     }
 }
 
@@ -118,12 +127,11 @@ struct DirectVue: View {
                                  couleur: Color((puissance ?? 0) < 0 ? Affichage12V.bonne.encre : Palette.marqueVive), epaisseur: F.l)
                         VStack(spacing: 0) {
                             Text(puissance.map { Textes.nombre(abs($0), max: 0) } ?? "–")
-                                .font(.system(size: F.xxl, weight: .bold, design: .rounded)).monospacedDigit()
-                                .lineLimit(1).minimumScaleFactor(0.5)
-                            Text("kW").font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux))
+                                .font(.large(76)).lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: 190)
+                            Text("kW").font(.large(.title3)).foregroundStyle(Color(Palette.texteDoux))
                             if liaison.etat == .connecte, let puissance {
                                 Label(puissance < 0 ? "Récupère" : "Consomme", systemImage: puissance < 0 ? "arrow.down.left" : "arrow.up.right")
-                                    .font(.headline).foregroundStyle(Color(puissance < 0 ? Affichage12V.bonne.encre : Palette.marque))
+                                    .font(.headline.weight(.bold)).foregroundStyle(Color(puissance < 0 ? Affichage12V.bonne.encre : Palette.marque))
                             } else {
                                 Label(liaison.etat.texte, systemImage: liaison.etat.icone).font(.headline).foregroundStyle(Color(Palette.texteDoux))
                             }
@@ -131,11 +139,13 @@ struct DirectVue: View {
                         .padding(.top, F.m)
                     }
                     .frame(height: 255)
-                    .carte()
+                    .frame(maxWidth: .infinity)
+                    .carte(17)
                     .accessibilityElement(children: .combine)
 
                     Chart(Array(liaison.puissances.enumerated()), id: \.offset) { i, p in
                         AreaMark(x: .value("Lecture", i), y: .value("Puissance", p)).foregroundStyle(Color(Palette.marqueVive).opacity(0.21))
+                        if i == liaison.puissances.count - 1 { PointMark(x: .value("Lecture", i), y: .value("Puissance", p)).foregroundStyle(Color(Palette.texte)).symbolSize(89) }
                         LineMark(x: .value("Lecture", i), y: .value("Puissance", p)).foregroundStyle(Color(Palette.marque)).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
                     }
                     .chartXScale(domain: 0...59)
@@ -146,7 +156,7 @@ struct DirectVue: View {
                         AxisValueLabel { if let d = v.as(Int.self) { Text("\(d)").foregroundStyle(Color(Palette.texteDoux)) } }
                     } }
                     .frame(height: 144)
-                    .carte()
+                    .carte(17)
                     .accessibilityLabel("Puissance des deux dernières minutes")
 
                     Grille { ForEach(Lecteur.direct, id: \.self) { g in Tuile(g, liaison.direct[g].map { Textes.valeur($0, g) }) } }

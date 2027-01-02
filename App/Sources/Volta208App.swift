@@ -16,7 +16,6 @@ struct Volta208App: App {
                 .environment(appli.magasin)
                 .environment(appli.liaison)
                 .tint(Color(Palette.marque))
-                .fontDesign(.rounded)
                 .preferredColorScheme(appli.options.theme ?? theme.schema)
         }
         .onChange(of: phase, initial: true) { appli.premierPlan(phase == .active) }
@@ -27,6 +26,8 @@ struct Volta208App: App {
 final class Lancement: NSObject, UIApplicationDelegate {
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         _ = Appli.partagee
+        // Les titres des pages ouvertes, avec les mêmes lettres larges que le reste.
+        UINavigationBar.appearance().titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .heavy, width: .expanded), .foregroundColor: UIColor(Color(Palette.texte))]
         return true
     }
 }
@@ -131,19 +132,32 @@ struct RacineVue: View {
     @State private var onglet = 0
     @State private var chemin: [Destination] = []
     @State private var cheminReglages: [Destination] = []
+    @Namespace private var espace
+
+    /// La barre s'efface quand une page est ouverte par-dessus.
+    private var barre: Bool { onglet == 0 ? chemin.isEmpty : onglet == 2 ? cheminReglages.isEmpty : true }
 
     var body: some View {
         TabView(selection: $onglet) {
             Group {
-                NavigationStack(path: $chemin) { AccueilVue().navigationDestination(for: Destination.self, destination: page) }
-                    .tabItem { Label("Accueil", systemImage: "gauge.open.with.lines.needle.33percent") }.tag(0)
-                NavigationStack { HistoriqueVue() }
-                    .tabItem { Label("Historique", systemImage: "chart.xyaxis.line") }.tag(1)
-                NavigationStack(path: $cheminReglages) { ReglagesVue().navigationDestination(for: Destination.self, destination: page) }
-                    .tabItem { Label("Réglages", systemImage: "gearshape.fill") }.tag(2)
+                NavigationStack(path: $chemin) { AccueilVue().navigationDestination(for: Destination.self, destination: page) }.tag(0)
+                NavigationStack { HistoriqueVue() }.tag(1)
+                NavigationStack(path: $cheminReglages) { ReglagesVue().navigationDestination(for: Destination.self, destination: page) }.tag(2)
             }
-            .toolbarBackground(Color(Palette.fond), for: .tabBar)
-            .toolbarBackground(.visible, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
+        }
+        .environment(\.espace, espace)
+        .overlay(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                if barre {
+                    LinearGradient(colors: [Color(Palette.fond).opacity(0), Color(Palette.fond)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: BarreOnglets.place + F.m).allowsHitTesting(false).transition(.opacity)
+                    BarreOnglets(onglet: $onglet).padding(.bottom, F.m)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy(duration: 0.35), value: barre)
+            .ignoresSafeArea()
         }
         .task {
             switch appli.options.ecran {
@@ -161,6 +175,10 @@ struct RacineVue: View {
     }
 
     @ViewBuilder private func page(_ d: Destination) -> some View {
+        if #available(iOS 18, *), [.detail12V, .detailPack].contains(d) { contenu(d).navigationTransition(.zoom(sourceID: d, in: espace)) } else { contenu(d) }
+    }
+
+    @ViewBuilder private func contenu(_ d: Destination) -> some View {
         switch d {
         case .detail12V: Detail12VVue()
         case .detailPack: DetailPackVue()

@@ -21,6 +21,15 @@ extension Color {
             return UIColor(red: CGFloat(h >> 16 & 0xFF) / 255, green: CGFloat(h >> 8 & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: 1)
         })
     }
+
+    /// Une couleur qui ne dépend pas du thème.
+    init(_ h: UInt32) { self.init(red: Double(h >> 16 & 0xFF) / 255, green: Double(h >> 8 & 0xFF) / 255, blue: Double(h & 0xFF) / 255) }
+}
+
+extension Font {
+    /// Titres et nombres : larges et très gras, à chiffres de largeur fixe.
+    static func large(_ s: Font.TextStyle) -> Font { .system(s, weight: .heavy).width(.expanded).monospacedDigit() }
+    static func large(_ taille: CGFloat) -> Font { .system(size: taille, weight: .heavy).width(.expanded).monospacedDigit() }
 }
 
 extension Affichage12V {
@@ -68,8 +77,16 @@ extension Grandeur {
 // MARK: Surfaces et boutons
 
 extension View {
+    /// Fond de carte : un dégradé très léger et un fin contour.
+    func surface(_ forme: some InsettableShape) -> some View {
+        background {
+            forme.fill(LinearGradient(colors: [Color(Palette.surfaceHaute), Color(Palette.surface)], startPoint: .top, endPoint: .bottom))
+                .overlay { forme.strokeBorder(Color(Palette.lisere)) }
+        }
+    }
+
     func carte(_ marge: CGFloat = F.m, rayon: CGFloat = F.l) -> some View {
-        padding(marge).background(Color(Palette.surface), in: .rect(cornerRadius: rayon, style: .continuous))
+        padding(marge).surface(RoundedRectangle(cornerRadius: rayon, style: .continuous)).contentShape(.rect(cornerRadius: rayon, style: .continuous))
     }
 
     func ecran(_ titre: String) -> some View {
@@ -79,6 +96,55 @@ extension View {
 
     /// Les formulaires natifs, aux couleurs de l'app.
     func formulaire(_ titre: String) -> some View { scrollContentBackground(.hidden).ecran(titre) }
+
+    /// Une page d'onglet : son en-tête reste en haut, et le contenu s'arrête au-dessus de la barre flottante.
+    func racine(_ titre: String) -> some View {
+        contentMargins(.bottom, BarreOnglets.place, for: .scrollContent)
+            .ignoresSafeArea(.container, edges: .bottom)
+            .scrollBounceBehavior(.basedOnSize)
+            .background(Color(Palette.fond))
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle(titre)
+    }
+
+    /// Arrivée au lancement : les cartes montent l'une après l'autre.
+    func arrivee(_ i: Int, _ visible: Bool) -> some View { modifier(Arrivee(rang: i, visible: visible)) }
+
+    /// À partir d'iOS 18, la page s'ouvre depuis la carte touchée.
+    @ViewBuilder func depart(_ d: Destination) -> some View {
+        if #available(iOS 18, *) { modifier(Depart(destination: d)) } else { self }
+    }
+}
+
+private struct Arrivee: ViewModifier {
+    let rang: Int
+    let visible: Bool
+    @Environment(\.accessibilityReduceMotion) private var calme
+    func body(content: Content) -> some View {
+        content.opacity(visible ? 1 : 0).offset(y: visible || calme ? 0 : F.l)
+            .animation(calme ? nil : .smooth(duration: 0.5).delay(Double(rang) * 0.07), value: visible)
+    }
+}
+
+extension EnvironmentValues {
+    /// Relie chaque carte à la page qu'elle ouvre.
+    @Entry var espace: Namespace.ID?
+}
+
+@available(iOS 18, *)
+private struct Depart: ViewModifier {
+    let destination: Destination
+    @Environment(\.espace) private var espace
+    func body(content: Content) -> some View {
+        if let espace { content.matchedTransitionSource(id: destination, in: espace) { $0.clipShape(RoundedRectangle(cornerRadius: F.l)) } } else { content }
+    }
+}
+
+/// Une carte s'enfonce un peu sous le doigt.
+struct Pression: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.scaleEffect(c.isPressed ? 0.97 : 1).animation(.snappy(duration: 0.2), value: c.isPressed)
+    }
 }
 
 struct BoutonPlein: ButtonStyle {
@@ -87,14 +153,15 @@ struct BoutonPlein: ButtonStyle {
     @Environment(\.isEnabled) private var actif
     func makeBody(configuration c: Configuration) -> some View {
         c.label
-            .font(.body.weight(.semibold))
+            .font(.body.weight(.bold))
             .multilineTextAlignment(.center)
             .padding(.horizontal, court ? 17 : F.m)
             .frame(maxWidth: court ? nil : .infinity, minHeight: F.xl)
             .foregroundStyle(Color(actif ? Palette.surMarque : Palette.texteDoux))
             .background(Color(actif ? Palette.marqueVive : Palette.relief), in: .capsule)
-            .scaleEffect(c.isPressed ? 0.97 : 1)
+            .scaleEffect(c.isPressed ? 0.96 : 1)
             .animation(.snappy(duration: 0.2), value: c.isPressed)
+            .animation(.smooth(duration: 0.25), value: actif)
     }
 }
 
@@ -102,15 +169,41 @@ struct BoutonDoux: ButtonStyle {
     var court = false
     func makeBody(configuration c: Configuration) -> some View {
         c.label
-            .font(.body.weight(.semibold))
+            .font(.body.weight(.bold))
             .multilineTextAlignment(.center)
             .padding(.horizontal, court ? 17 : F.m)
             .frame(maxWidth: court ? nil : .infinity, minHeight: F.xl)
             .foregroundStyle(Color(Palette.texte))
-            .background(Color(Palette.relief), in: .capsule)
-            .scaleEffect(c.isPressed ? 0.97 : 1)
+            .background { Capsule().fill(Color(Palette.relief)).overlay { Capsule().strokeBorder(Color(Palette.lisere)) } }
+            .scaleEffect(c.isPressed ? 0.96 : 1)
             .animation(.snappy(duration: 0.2), value: c.isPressed)
     }
+}
+
+/// Titre d'une page d'onglet, et ses boutons réunis dans une capsule.
+struct Entete<Sous: View, Boutons: View>: View {
+    let titre: String
+    @ViewBuilder let sous: Sous
+    @ViewBuilder let boutons: Boutons
+
+    var body: some View {
+        HStack(spacing: F.xs) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(titre).font(.system(.largeTitle, weight: .black).width(.expanded)).foregroundStyle(Color(Palette.texte))
+                    .lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+                sous
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            Spacer(minLength: 0)
+            if Boutons.self != EmptyView.self { HStack(spacing: 0) { boutons }.surface(Capsule()) }
+        }
+        .frame(minHeight: F.xl)
+        .padding(.leading, F.m).padding(.trailing, F.s).padding(.vertical, F.xxs)
+    }
+}
+
+extension Entete where Sous == EmptyView {
+    init(_ titre: String, @ViewBuilder boutons: () -> Boutons) { self.init(titre: titre, sous: {}, boutons: boutons) }
 }
 
 /// Bouton rond de l'en-tête, avec un anneau de progression pendant une lecture.
@@ -122,32 +215,79 @@ struct BoutonRond: View {
     let action: () -> Void
 
     var body: some View {
+        let repos = plein && progression == nil
         Button(action: action) {
             Image(systemName: icone)
                 .font(.title3.weight(.bold))
-                .foregroundStyle(Color(plein && progression == nil ? Palette.surMarque : plein ? Palette.marque : Palette.texte))
+                .symbolEffect(.pulse, isActive: progression != nil)
+                .foregroundStyle(Color(repos ? Palette.surMarque : plein ? Palette.marque : Palette.texte))
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: F.xl, height: F.xl)
-                .background(Color(plein && progression == nil ? Palette.marqueVive : Palette.surface), in: .circle)
+                .background { if plein { Circle().fill(Color(Palette.marqueVive)).scaleEffect(repos ? 1 : 0.01).opacity(repos ? 1 : 0) } }
                 .overlay {
                     if let progression {
-                        Circle().inset(by: 2).trim(from: 0, to: max(0.03, progression))
-                            .stroke(Color(Palette.marque), style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Circle().inset(by: 3.5).stroke(Color(Palette.relief), lineWidth: F.xxs)
+                        Circle().inset(by: 3.5).trim(from: 0, to: max(0.03, progression))
+                            .stroke(Color(Palette.marqueVive), style: StrokeStyle(lineWidth: F.xxs, lineCap: .round)).rotationEffect(.degrees(-90))
+                            .animation(.smooth(duration: 0.4), value: progression)
                     }
                 }
+                .contentShape(.circle)
+                .animation(.snappy, value: repos)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pression())
         .accessibilityLabel(nom)
         .accessibilityValue(progression.map { "\(Int($0 * 100)) %" } ?? "")
     }
 }
 
-/// Choix en pastilles, orange pour l'option active.
+/// Barre flottante des trois onglets. La pastille glisse vers l'onglet choisi.
+struct BarreOnglets: View {
+    /// Hauteur à laisser libre sous le contenu, depuis le bas de l'écran.
+    static let place: CGFloat = 97
+    static let onglets = [("Accueil", "car.fill"), ("Historique", "chart.xyaxis.line"), ("Réglages", "gearshape.fill")]
+    @Binding var onglet: Int
+    @State private var touches = [0, 0, 0]
+    @Namespace private var pastille
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(Self.onglets.enumerated()), id: \.offset) { i, o in
+                Button {
+                    touches[i] += 1
+                    onglet = i
+                } label: {
+                    Image(systemName: o.1)
+                        .font(.system(size: F.m, weight: .semibold))
+                        .symbolEffect(.bounce, value: touches[i])
+                        .foregroundStyle(Color(i == onglet ? Palette.marque : Palette.texte))
+                        .frame(width: F.xxl, height: F.xl)
+                        .background { if i == onglet { Capsule().fill(Color(Palette.fond)).matchedGeometryEffect(id: "pastille", in: pastille) } }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(o.0)
+                .accessibilityAddTraits(i == onglet ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Label(o.0, systemImage: o.1) }
+            }
+        }
+        .padding(F.xxs)
+        .surface(Capsule())
+        .shadow(color: .black.opacity(0.34), radius: F.s, y: F.xxs)
+        .animation(.snappy(duration: 0.3), value: onglet)
+        .sensoryFeedback(.selection, trigger: onglet)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+    }
+}
+
+/// Choix en pastilles. Le fond orange glisse vers l'option active.
 struct Pastilles<T: Hashable>: View {
     let titre: String
     let choix: [(valeur: T, nom: String)]
     @Binding var valeur: T
     @Environment(\.dynamicTypeSize) private var taille
+    @Namespace private var pastille
 
     var body: some View {
         Group {
@@ -156,8 +296,9 @@ struct Pastilles<T: Hashable>: View {
             } else { rangee(large: true) }
         }
         .padding(F.xxs)
-        .background(Color(Palette.surface), in: .capsule)
+        .surface(Capsule())
         .clipShape(.capsule)
+        .sensoryFeedback(.selection, trigger: valeur)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(titre)
     }
@@ -166,15 +307,15 @@ struct Pastilles<T: Hashable>: View {
         HStack(spacing: F.xxs) {
             ForEach(choix, id: \.valeur) { c in
                 let actif = c.valeur == valeur
-                Button { withAnimation(.snappy) { valeur = c.valeur } } label: {
+                Button { withAnimation(.snappy(duration: 0.3)) { valeur = c.valeur } } label: {
                     Text(c.nom)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(actif ? .bold : .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .padding(.horizontal, large ? F.xxs : F.s)
                         .frame(maxWidth: large ? .infinity : nil, minHeight: 45)
                         .foregroundStyle(Color(actif ? Palette.surMarque : Palette.texteDoux))
-                        .background { if actif { Capsule().fill(Color(Palette.marqueVive)) } }
+                        .background { if actif { Capsule().fill(Color(Palette.marqueVive)).matchedGeometryEffect(id: "pastille", in: pastille) } }
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
@@ -185,7 +326,91 @@ struct Pastilles<T: Hashable>: View {
     }
 }
 
+// MARK: Valeurs
+
+/// Un nombre large et gras, suivi de son unité plus petite.
+struct Valeur: View {
+    let texte: String
+    var police = Font.large(.title3)
+    var unite = Font.large(.footnote)
+    var douce = Color(Palette.texteDoux)
+
+    var body: some View {
+        let (n, u) = Self.couper(texte)
+        Text("\(Text(n).font(police))\(Text(u.isEmpty ? "" : "\u{00A0}" + u).font(unite).foregroundStyle(douce))")
+            .lineLimit(1).minimumScaleFactor(0.55)
+    }
+
+    /// « 93,1 % » donne « 93,1 » et « % ». « À surveiller » reste entier.
+    static func couper(_ t: String) -> (String, String) {
+        guard let i = t.lastIndex(where: { $0 == " " || $0 == "\u{00A0}" }), t[..<i].contains(where: \.isNumber), !t[i...].contains(where: \.isNumber) else { return (t, "") }
+        return (String(t[..<i]), String(t[t.index(after: i)...]))
+    }
+}
+
+/// Petite étiquette à chasse fixe.
+struct Puce: View {
+    let texte: String
+    var icone: String?
+    var encre = Color(Palette.texte)
+    var fond = Color(Palette.relief)
+
+    var body: some View {
+        HStack(spacing: F.xxs) {
+            if let icone { Image(systemName: icone).imageScale(.small) }
+            Text(texte)
+        }
+        .font(.system(.footnote, design: .monospaced, weight: .semibold))
+        .lineLimit(1)
+        .foregroundStyle(encre)
+        .padding(.horizontal, 11).frame(minHeight: 29)
+        .background(fond, in: .capsule)
+    }
+}
+
+/// Rien à montrer : un cadre en pointillés, une icône, un mot.
+struct Vide: View {
+    let icone: String
+    let texte: String
+    var hauteur = F.graphe
+
+    var body: some View {
+        VStack(spacing: F.s) {
+            Image(systemName: icone).font(.system(size: 42, weight: .bold)).foregroundStyle(Color(Palette.marque)).accessibilityHidden(true)
+            Text(texte).font(.large(.title3)).foregroundStyle(Color(Palette.texte)).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: hauteur)
+        .padding(F.s)
+        .overlay {
+            RoundedRectangle(cornerRadius: F.l, style: .continuous).inset(by: 1)
+                .stroke(Color(Palette.texteDoux).opacity(0.55), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [F.xs, F.xs]))
+        }
+    }
+}
+
 // MARK: Graphiques
+
+/// Les zones de la 12 V à plat, avec un curseur là où tombe la tension.
+struct BarreZones: View {
+    let zones: [(de: Double, a: Double, couleur: Color)]
+    let position: Double?
+
+    var body: some View {
+        GeometryReader { g in
+            ForEach(Array(zones.enumerated()), id: \.offset) { _, z in
+                Capsule().fill(z.couleur).frame(width: max(0, (z.a - z.de) * g.size.width - 3), height: F.xs).offset(x: z.de * g.size.width, y: F.xxs)
+            }
+            if let position {
+                Capsule().fill(Color(Palette.texte)).overlay { Capsule().strokeBorder(Color(Palette.surface), lineWidth: 2) }
+                    .frame(width: 11, height: 18).offset(x: position * (g.size.width - 11))
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .frame(height: 18)
+        .animation(.snappy, value: position)
+        .accessibilityHidden(true)
+    }
+}
 
 /// Arc de 240 degrés, ouvert en bas. `de` et `a` vont de 0 à 1.
 struct Arc: Shape {
@@ -248,36 +473,22 @@ struct Anneau<Centre: View>: View {
     var couleur = Color(Palette.marque)
     var epaisseur: CGFloat = F.xs
     @ViewBuilder let centre: Centre
+    @Environment(\.accessibilityReduceMotion) private var calme
+    @State private var visible = 0.0
+
+    private func remplir(attente: Double) {
+        withAnimation(calme ? nil : .smooth(duration: 0.8).delay(attente)) { visible = min(max(part, 0), 1) }
+    }
 
     var body: some View {
         ZStack {
             Circle().stroke(Color(Palette.relief), lineWidth: epaisseur)
-            Circle().trim(from: 0, to: min(max(part, 0), 1)).stroke(couleur, style: StrokeStyle(lineWidth: epaisseur, lineCap: .round)).rotationEffect(.degrees(-90))
+            Circle().trim(from: 0, to: visible).stroke(couleur, style: StrokeStyle(lineWidth: epaisseur, lineCap: .round)).rotationEffect(.degrees(-90))
             centre
         }
         .padding(epaisseur / 2)
-    }
-}
-
-/// La grosse batterie, en dix cellules qui se remplissent.
-struct Cellules: View {
-    let niveau: Double
-    var body: some View {
-        HStack(spacing: F.xxs) {
-            HStack(spacing: F.xxs) {
-                ForEach(0..<10, id: \.self) { i in
-                    let part = min(max(niveau / 10 - Double(i), 0), 1)
-                    GeometryReader { g in
-                        RoundedRectangle(cornerRadius: F.xs, style: .continuous).fill(Color(Palette.relief))
-                            .overlay(alignment: .bottom) { Rectangle().fill(Color(Palette.marqueVive)).frame(height: g.size.height * part) }
-                            .clipShape(.rect(cornerRadius: F.xs, style: .continuous))
-                    }
-                }
-            }
-            Capsule().fill(Color(niveau >= 100 ? Palette.marqueVive : Palette.relief)).frame(width: F.xxs, height: F.m)
-        }
-        .frame(height: 45)
-        .accessibilityHidden(true)
+        .onAppear { remplir(attente: 0.2) }
+        .onChange(of: part) { remplir(attente: 0) }
     }
 }
 
@@ -291,11 +502,9 @@ struct Tuile<Dessin: View>: View {
         VStack(alignment: .leading, spacing: F.xs) {
             dessin.frame(height: F.l)
             VStack(alignment: .leading, spacing: 0) {
-                Text(valeur).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Color(Palette.texte))
-                Text(nom).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
+                Valeur(texte: valeur).foregroundStyle(Color(Palette.texte)).contentTransition(.numericText())
+                Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .carte(F.s, rayon: F.m)
@@ -313,7 +522,7 @@ extension Tuile where Dessin == IconeTuile {
 struct IconeTuile: View {
     let nom: String
     var body: some View {
-        Image(systemName: nom).font(.title3).foregroundStyle(Color(Palette.marque)).frame(height: F.l).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        Image(systemName: nom).font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.marque)).frame(height: F.l).dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
@@ -338,7 +547,7 @@ struct Bloc<Contenu: View>: View {
             .foregroundStyle(Color(Palette.texte))
             .padding(.horizontal, F.m).padding(.vertical, F.xxs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(Palette.surface), in: .rect(cornerRadius: F.l, style: .continuous))
+            .surface(RoundedRectangle(cornerRadius: F.l, style: .continuous))
     }
 }
 
@@ -357,7 +566,7 @@ struct Ligne<Fin: View>: View {
 
     var body: some View {
         HStack(spacing: F.s) {
-            Image(systemName: icone).foregroundStyle(Color(couleur)).frame(minWidth: F.m).accessibilityHidden(true)
+            Pictogramme(nom: icone, couleur: couleur)
             // Texte très agrandi : la valeur passe sous le nom.
             if taille.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 0) {
@@ -381,6 +590,19 @@ extension Ligne where Fin == Chevron {
     init(_ icone: String, _ nom: String, _ valeur: String = "") { self.init(icone: icone, nom: nom, valeur: valeur) { Chevron() } }
 }
 
+/// L'icône d'une ligne, dans un petit carré arrondi.
+struct Pictogramme: View {
+    let nom: String
+    var couleur = Palette.marque
+    var body: some View {
+        Image(systemName: nom).font(.subheadline.weight(.semibold)).foregroundStyle(Color(couleur))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: F.l, height: F.l)
+            .background(Color(Palette.relief), in: .rect(cornerRadius: 11, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
 struct Chevron: View {
     var body: some View {
         Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true)
@@ -400,10 +622,10 @@ struct Reglage: View {
         let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: F.xs))
         d {
             HStack(spacing: F.xs) {
-                Image(systemName: icone).foregroundStyle(Color(couleur)).frame(minWidth: F.m + F.xxs)
+                Pictogramme(nom: icone, couleur: couleur)
                 Text(nom).fontWeight(.medium)
                 Spacer(minLength: F.xxs)
-                Text(valeur).fontWeight(.bold).monospacedDigit().contentTransition(.numericText())
+                Text(valeur).font(.large(.callout)).contentTransition(.numericText())
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -411,6 +633,7 @@ struct Reglage: View {
             HStack(spacing: F.xxs) { bouton("minus", -1); bouton("plus", 1) }
         }
         .padding(.vertical, F.xxs)
+        .sensoryFeedback(.selection, trigger: valeur)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(nom)
         .accessibilityValue(valeur)
@@ -421,8 +644,9 @@ struct Reglage: View {
         Button { withAnimation(.snappy) { changer(sens) } } label: {
             Image(systemName: i).font(.body.weight(.bold)).foregroundStyle(Color(Palette.texte))
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(width: 45, height: 45).background(Color(Palette.relief), in: .circle)
+                .frame(width: 45, height: 45)
+                .background { Circle().fill(Color(Palette.relief)).overlay { Circle().strokeBorder(Color(Palette.lisere)) } }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pression())
     }
 }

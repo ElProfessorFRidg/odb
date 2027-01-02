@@ -6,17 +6,24 @@ public struct Teinte: Sendable {
 
 /// Noir et orange. Le thème clair garde l'orange, assombri là où il porte du texte.
 public enum Palette {
-    public static let fond = Teinte(0xF4F0EC, 0x000000)
-    public static let surface = Teinte(0xFFFFFF, 0x171412)
+    /// Le noir tire vers l'orange, le blanc vers le sable.
+    public static let fond = Teinte(0xF5ECE3, 0x0C0806)
+    /// Les cartes descendent en dégradé de `surfaceHaute` à `surface`.
+    public static let surfaceHaute = Teinte(0xFFFFFF, 0x241913)
+    public static let surface = Teinte(0xFFFAF5, 0x19110C)
     /// Pistes de jauge, champs, boutons ronds.
-    public static let relief = Teinte(0xE7E0DA, 0x2A2521)
+    public static let relief = Teinte(0xEADFD4, 0x33251C)
     public static let texte = Teinte(0x1B1512, 0xF8F4F0)
-    public static let texteDoux = Teinte(0x665A51, 0xAEA39A)
-    public static let trait = Teinte(0xE0D8D1, 0x2A2521)
+    public static let texteDoux = Teinte(0x66584D, 0xB7A89B)
+    public static let trait = Teinte(0xE8DCD0, 0x2E2119)
+    /// Le fin contour des cartes et des capsules.
+    public static let lisere = Teinte(0xE3D5C7, 0x3A2A20)
     /// Texte, icônes et courbes de la marque.
-    public static let marque = Teinte(0xA83F00, 0xFF7D1F)
-    /// Grandes surfaces de la marque, sous `surMarque`.
+    public static let marque = Teinte(0xA33D00, 0xFF7D1F)
+    /// Grandes surfaces de la marque, sous `surMarque`. La carte de la voiture va de `marqueHaute` à `marqueBasse`.
+    public static let marqueHaute = Teinte(0xFF9440, 0xFF9440)
     public static let marqueVive = Teinte(0xFF7D1F, 0xFF7D1F)
+    public static let marqueBasse = Teinte(0xF0690F, 0xF0690F)
     public static let surMarque = Teinte(0x1F0D00, 0x1F0D00)
 }
 

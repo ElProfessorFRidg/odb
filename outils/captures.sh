@@ -1,9 +1,10 @@
 #!/bin/bash
 # Sur un iPhone 15 simulé. `captures` : une image par écran et par état. `tests` : parcours complet, mise à jour, accessibilité.
+# `apercu` : quelques écrans et deux vidéos, pour juger vite une retouche.
 set -euo pipefail
 ID=com.elprofessorfridg.volta208
 S=build/captures
-PARTIE=${1:?captures ou tests}
+PARTIE=${1:?captures, tests ou apercu}
 P=build/sim/Build/Products
 APP=$P/Debug-iphonesimulator/Volta208.app
 mkdir -p "$S"
@@ -81,7 +82,29 @@ P
   return $R
 }
 
-if [ "$PARTIE" = captures ]; then captures; exit 0; fi
+filmer() { # nom de la vidéo, puis commande
+  local nom=$1; shift
+  xcrun simctl io "$T" recordVideo --codec h264 --force "$S/$nom.mp4" > /dev/null 2>&1 & local film=$!
+  sleep 2; "$@" || true; kill -INT $film; wait $film || true
+}
+
+lancement() { xcrun simctl launch --terminate-running-process "$T" $ID -AppleLanguages "(fr-FR)" -AppleLocale fr_FR -demo bonne -apparence sombre > /dev/null; sleep 5; }
+
+apercu() {
+  xcrun simctl install "$T" "$APP"
+  ATTENTE=13 capture accueil-sombre -demo bonne -apparence sombre
+  for E in detail12V detailPack historique saisie reglages seuils direct boitiers diagnostic etalonnage; do capture "$E-sombre" -demo bonne -ecran $E -apparence sombre; done
+  for E in accueil historique detail12V; do capture "$E-clair" -demo bonne -ecran $E -apparence clair; done
+  for D in surveiller faible aConfirmer vide enCharge anciennes; do capture "etat-$D-sombre" -demo $D -apparence sombre; done
+  for B in lecture endormi; do capture "boitier-$B-sombre" -demo bonne -etat $B -apparence sombre; done
+  xcrun simctl ui "$T" content_size accessibility-extra-large
+  capture texte-accueil -demo bonne -apparence sombre
+  xcrun simctl ui "$T" content_size large
+  filmer lancement lancement
+  filmer visite teste test0Visite
+}
+
+case "$PARTIE" in captures) captures; exit 0;; apercu) apercu; exit 0;; esac
 ECHEC=0
 teste test1Parcours || ECHEC=1
 # Une version plus récente s'installe par-dessus : les données doivent rester.

@@ -18,35 +18,29 @@ struct Detail12VVue: View {
                     (s.faible, s.bonne, Color(Affichage12V.surveiller.encre)), (s.bonne, 20, Color(Affichage12V.bonne.encre)),
                 ])
                 Grille {
-                    Tuile(nom: "État", valeur: a.mot) { Image(systemName: a.icone).font(.title2).foregroundStyle(Color(a.encre)).frame(height: F.l) }
+                    Tuile(nom: "État", valeur: a.mot) { Image(systemName: a.icone).font(.title2).symbolEffect(.bounce, value: a).foregroundStyle(Color(a.encre)).frame(height: F.l) }
                     let charge = magasin.bilan.derniereAuRepos.map { Batterie12V.chargeEstimee($0.valeur) }
                     Tuile(nom: "Charge", valeur: charge.map { "≈ \(Textes.nombre($0, max: 0)) %" } ?? "–") {
                         Anneau(part: (charge ?? 0) / 100, epaisseur: F.xxs) { EmptyView() }.frame(width: F.l)
                     }
                     tendance
                 }
-                VStack(spacing: 0) {
-                    HStack {
-                        Label("Type", systemImage: "minus.plus.batteryblock.fill")
-                        Spacer()
+                Bloc {
+                    Ligne(icone: "minus.plus.batteryblock.fill", nom: "Type") {
                         Picker("Type", selection: $magasin.carnet.type) {
                             Text("Inconnu").tag(Carnet.TypeBatterie.inconnu)
                             Text("Plomb").tag(Carnet.TypeBatterie.plomb)
                             Text("EFB").tag(Carnet.TypeBatterie.efb)
                             Text("AGM").tag(Carnet.TypeBatterie.agm)
                         }.labelsHidden()
-                    }.frame(minHeight: F.xl)
+                    }
+                    Trait()
                     Button { remplacement = true } label: {
-                        HStack {
-                            Label("Posée le", systemImage: "calendar")
-                            Spacer()
+                        Ligne(icone: "calendar", nom: "Posée le") {
                             Text(magasin.carnet.pose?.formatted(date: .abbreviated, time: .omitted) ?? "Ajouter").foregroundStyle(Color(Palette.marque))
-                        }.frame(minHeight: F.xl).contentShape(.rect)
+                        }
                     }.buttonStyle(.plain)
                 }
-                .foregroundStyle(Color(Palette.texte))
-                .padding(.horizontal, F.m).padding(.vertical, F.xxs)
-                .background(Color(Palette.surface), in: .rect(cornerRadius: F.l, style: .continuous))
                 Text("Une tension normale ne prouve pas que la batterie est bonne.").font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
             .padding(F.s)
