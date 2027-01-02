@@ -26,6 +26,16 @@
       ],
       "versions": [
         {
+          "version": "0.3.0",
+          "buildVersion": "270021457",
+          "marketingVersion": "0.3.0-beta.1",
+          "date": "2027-01-02T14:59:31Z",
+          "localizedDescription": "Testée avec le simulateur, pas encore avec la voiture.\n\n- Page d'un trajet : carte colorée selon la vitesse, courbe à parcourir au doigt, temps à l'arrêt, dénivelé et freinages forts.\n- Avec le boîtier : kWh utilisés et récupérés, part récupérée, kWh/100 km. Sans lui, « – ».\n- Totaux par semaine, mois et année. Étiquettes Perso et Pro, lieux à nommer.\n- Fusionner, couper et supprimer un trajet, avec annulation.\n- Export CSV et GPX, départ et arrivée masqués si tu veux.\n- Réglages : durée de conservation, tout effacer.\n",
+          "downloadURL": "https://github.com/ElProfessorFRidg/odb/releases/download/v0.3.0-beta.1/Volta208.ipa",
+          "size": 3229743,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.2.0",
           "buildVersion": "270021348",
           "marketingVersion": "0.2.0-beta.1",
