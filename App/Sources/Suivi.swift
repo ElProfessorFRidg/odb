@@ -528,7 +528,10 @@ extension Suivi: @preconcurrency CLLocationManagerDelegate {
         }
         // Une position gardée en mémoire par iOS daterait d'avant le départ.
         for x in l where x.timestamp >= gpsDepuis.addingTimeInterval(-3) {
-            if x.speed >= 0 { vitesse = x.speed }
+            if x.speed >= 0 {
+                vitesse = x.speed
+                liaison.vitesseGPS(x.speed)
+            }
             envoyer(.position(PointGPS(date: x.timestamp, position: Position(x.coordinate), vitesse: x.speed >= 0 ? x.speed : nil,
                                        altitude: x.verticalAccuracy > 0 ? x.altitude : nil, precision: x.horizontalAccuracy)), x.timestamp)
         }

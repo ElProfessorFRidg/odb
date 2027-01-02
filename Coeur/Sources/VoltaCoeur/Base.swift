@@ -148,6 +148,8 @@ public final class Base: @unchecked Sendable {
         try verrou.withLock { _ = try lignes("INSERT OR REPLACE INTO reglages VALUES (?, ?)", [.texte(cle), .texte(t)]) }
     }
 
+    public func oublier(_ cle: String) throws { try verrou.withLock { _ = try lignes("DELETE FROM reglages WHERE cle = ?", [.texte(cle)]) } }
+
     // MARK: SQLite
 
     enum Valeur {

@@ -34,6 +34,11 @@ public struct ReleveComplet: Codable, Identifiable, Sendable, Hashable {
         public var octets: [UInt8]? { brut.flatMap { ReponseELM.hexa($0) } }
     }
 
+    /// Ce que montre la liste, sans ouvrir les centaines de lectures.
+    public struct Fiche: Codable, Identifiable, Sendable, Hashable {
+        public var id: UUID, date: Date, moment: Moment, lues, demandees: Int
+    }
+
     public var id = UUID()
     public var date: Date
     public var moment: Moment
@@ -41,14 +46,16 @@ public struct ReleveComplet: Codable, Identifiable, Sendable, Hashable {
     public var vitesse: Double?
     public var lectures: [Lecture] = []
     public var lues: Int { lectures.count { $0.brut != nil } }
+    public var fiche: Fiche { Fiche(id: id, date: date, moment: moment, lues: lues, demandees: lectures.count) }
 
     public init(date: Date, moment: Moment, vitesse: Double? = nil) { (self.date, self.moment, self.vitesse) = (date, moment, vitesse) }
 }
 
 extension Lecteur {
     /// Lit une fois chaque code documenté, et aucun autre. Un calculateur qui ne répond pas trois fois de suite est laissé tranquille.
+    /// `pause` est appelée tous les 21 codes : pendant un trajet, l'énergie continue d'être mesurée.
     public func releverTout(_ b: some Boitier, _ moment: ReleveComplet.Moment, vitesse: Double? = nil, maintenant: Date = Date(),
-                            progression: @Sendable (Double) async -> Void = { _ in }) async throws -> ReleveComplet {
+                            progression: @Sendable (Double) async -> Void = { _ in }, pause: (() async throws -> Void)? = nil) async throws -> ReleveComplet {
         var r = ReleveComplet(date: maintenant, moment: moment, vitesse: vitesse)
         let codes = profil.calculateurs.map { c in (c, profil.codes.filter { $0.calculateur == c.nom }) }
         let total = Double(codes.map(\.1.count).reduce(0, +))
@@ -58,6 +65,10 @@ extension Lecteur {
             var muet = 0
             for code in liste where muet < 3 {
                 guard let commande = CommandeELM.lire(code, profil: profil) else { continue }
+                if let pause, r.lectures.count % 21 == 20 {
+                    try await pause()
+                    for c in CommandeELM.selectionner(calculateur, profil: profil) { _ = try await b.envoyer(c) }
+                }
                 let debut = ContinuousClock.now
                 var l = ReleveComplet.Lecture(calculateur: code.calculateur, identifiant: code.identifiant, brut: nil, refus: nil, ms: 0)
                 do {
@@ -134,12 +145,32 @@ extension ReleveComplet {
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         e.dateEncodingStrategy = .iso8601
         func ligne(_ l: Lecture) -> Fichier.Ligne {
-            let c = l.code, v: Double? = l.octets.flatMap { c?.valeur($0) }
+            let c = l.code
+            let v: Double? = l.octets.flatMap { c?.valeur($0) }
             return .init(calculateur: l.calculateur, identifiant: l.identifiant, nom: c?.nom ?? "", valeur: v, unite: c?.unite, brut: l.brut, refus: l.refus, ms: l.ms)
         }
         let releves = l.sorted { $0.date < $1.date }.map { r in
             Fichier.Un(moment: r.moment.nom, date: r.date, vitesseGPS: r.vitesse.map { ($0 * 10).rounded() / 10 }, lectures: r.lectures.map(ligne))
         }
         return try e.encode(Fichier(app: app, releves: releves))
+    }
+}
+
+/// Les relevés gardés sur l'iPhone. Au-delà de 60, le plus ancien part.
+extension Base {
+    public static let relevesMax = 60
+    public var fichesReleves: [ReleveComplet.Fiche] { lire("releves") ?? [] }
+    public func releve(_ id: UUID) -> ReleveComplet? { lire("releve \(id.uuidString)") }
+
+    public func garder(_ r: ReleveComplet) throws {
+        try ecrire("releve \(r.id.uuidString)", r)
+        let l = (fichesReleves.filter { $0.id != r.id } + [r.fiche]).sorted { $0.date > $1.date }
+        try ecrire("releves", Array(l.prefix(Self.relevesMax)))
+        for f in l.dropFirst(Self.relevesMax) { try oublier("releve \(f.id.uuidString)") }
+    }
+
+    public func supprimerReleve(_ id: UUID) throws {
+        try ecrire("releves", fichesReleves.filter { $0.id != id })
+        try oublier("releve \(id.uuidString)")
     }
 }

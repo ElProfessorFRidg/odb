@@ -63,4 +63,26 @@ struct ReleveCompletTests {
         for mot in ["latitude", "longitude", "position", "f190", "f18c", "d49c", "vlink"] { #expect(!texte.contains(mot)) }
         #expect(try JSONDecoder().decode([ReleveComplet].self, from: JSONEncoder().encode([a, b])) == [a, b])
     }
+
+    @Test func energieMesureePendantLeReleve() async throws {
+        let s = Simulateur(.conduite), l = Lecteur()
+        try await s.connecter()
+        var puissances: [PointEnergie] = []
+        let r = try await l.releverTout(s, .enRoulant, pause: {
+            try await l.preparerDirect(s)
+            puissances.append(PointEnergie(date: T0, try await l.lireDirect(s)))
+        })
+        #expect(puissances.count == Code.e208.count / 21 && puissances.allSatisfy { $0.puissance != nil })
+        #expect(r.lectures.map(\.id).sorted() == Code.e208.map(\.id).sorted() && r.lues == r.lectures.count)
+    }
+
+    @Test func soixanteRelevesGardes() throws {
+        let b = try Base()
+        let l = (0..<62).map { ReleveComplet(date: T0 + Double($0), moment: .prete) }
+        for r in l { try b.garder(r) }
+        #expect(b.fichesReleves.count == 60 && b.fichesReleves.first?.id == l[61].id)
+        #expect(b.releve(l[0].id) == nil && b.releve(l[2].id) == l[2])
+        try b.supprimerReleve(l[61].id)
+        #expect(b.fichesReleves.count == 59 && b.releve(l[61].id) == nil)
+    }
 }

@@ -29,6 +29,10 @@ struct ReglagesVue: View {
                         NavigationLink(value: Destination.etalonnage) {
                             Ligne("plusminus", "Étalonnage", magasin.etalonnage.map { ($0.decalage > 0 ? "+" : "") + Textes.volts($0.decalage) } ?? "")
                         }
+                        if liaison.nom != nil {
+                            Trait()
+                            NavigationLink(value: Destination.releves) { Ligne("square.stack.3d.up.fill", "Relevé complet", liaison.releves.isEmpty ? "" : "\(liaison.releves.count)") }
+                        }
                         if liaison.nom != nil, !appli.demo {
                             Trait()
                             Button(action: liaison.oublier) { Ligne(icone: "xmark.circle.fill", nom: "Oublier ce boîtier", couleur: Affichage12V.urgent.encre) { EmptyView() } }

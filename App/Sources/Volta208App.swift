@@ -110,7 +110,7 @@ enum Theme: String, CaseIterable {
 struct OptionsLancement {
     enum Ecran: String {
         case accueil, detail12V, detailPack, direct, historique, historiquePack, saisie, alertes, reglages, seuils, diagnostic, etalonnage, rapport, remplacement, boitiers, importation
-        case trajets, trajet, couper, exportTrajets, reglagesTrajets
+        case trajets, trajet, couper, exportTrajets, reglagesTrajets, releves
     }
     enum EtatTrajet: String { case enCours, aConfirmer }
     var demo = Demo.bonne
@@ -140,7 +140,7 @@ struct OptionsLancement {
     }
 }
 
-enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage, trajets, trajet(UUID) }
+enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage, releves, trajets, trajet(UUID) }
 
 struct RacineVue: View {
     @Environment(Appli.self) private var appli
@@ -192,6 +192,7 @@ struct RacineVue: View {
             case .seuils: (onglet, cheminReglages) = (2, [.seuils])
             case .diagnostic: (onglet, cheminReglages) = (2, [.diagnostic])
             case .etalonnage: (onglet, cheminReglages) = (2, [.etalonnage])
+            case .releves: (onglet, cheminReglages) = (2, [.releves])
             case .accueil, .saisie, .direct, .boitiers: break
             }
         }
@@ -209,6 +210,7 @@ struct RacineVue: View {
         case .seuils: SeuilsVue()
         case .diagnostic: DiagnosticVue()
         case .etalonnage: EtalonnageVue()
+        case .releves: RelevesVue()
         case .trajets: ReglagesTrajetsVue()
         case .trajet(let id): DetailTrajetVue(id: id)
         }

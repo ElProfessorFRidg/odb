@@ -15,10 +15,18 @@ final class Liaison {
     private(set) var manquantes: [Grandeur] = []
     private(set) var trouves: [BoitierTrouve] = []
     private(set) var nom: String?
-    /// Valeurs de l'écran « En direct », avec les dernières puissances pour la courbe.
-    private(set) var direct: [Grandeur: Double] = [:]
-    private(set) var puissances: [Double] = []
+    /// Les valeurs de l'écran « En direct », avec leur dernière minute.
+    private(set) var tableau = TableauDeBord()
     private(set) var journal = Journal()
+
+    /// Le relevé complet en cours, et ceux qui sont gardés.
+    private(set) var copie: (moment: ReleveComplet.Moment, part: Double)?
+    private(set) var releves: [ReleveComplet.Fiche] = []
+    /// Le dernier n'a rien pu lire.
+    private(set) var copieVide = false
+    /// Un relevé complet par trajet, sans rien toucher.
+    var copieEnRoulant = false { didSet { try? magasin.base.ecrire("copieEnRoulant", copieEnRoulant) } }
+    private var copieFaite = false
 
     /// Pour le carnet de trajets : la voiture est-elle allumée, et ce que dit la grosse batterie en roulant.
     var surVoiture: (Bool) -> Void = { _ in }
@@ -37,6 +45,8 @@ final class Liaison {
     init(_ magasin: Magasin) {
         self.magasin = magasin
         journal = magasin.base.lire("journal") ?? Journal()
+        releves = magasin.base.fichesReleves
+        copieEnRoulant = magasin.base.lire("copieEnRoulant") ?? false
         guard !magasin.demo, magasin.options.scenario == nil else {
             vgate = nil
             let connu: BoitierConnu? = magasin.base.lire("boitier")
@@ -164,10 +174,41 @@ final class Liaison {
 
     /// Sans boîtier, ou s'il ne répond pas, le trajet continue sans lui.
     func suivre(_ oui: Bool) {
+        if oui != enSuivi { copieFaite = false }
         enSuivi = oui
         guard oui, nom != nil, session == nil else { return }
         if let vgate { vgate.attendreMaintenant() } else if magasin.options.scenario != nil { lancer(manuel: false) }
     }
+
+    // MARK: Relevés complets
+
+    func copier(_ m: ReleveComplet.Moment) {
+        guard copie == nil, nom != nil else { return }
+        withAnimation(.snappy) { (copie, copieVide) = ((m, 0), false) }
+        // Une session ouverte le fera à son prochain tour.
+        if session == nil { relever() } else { demande = true }
+    }
+
+    func releve(_ id: UUID) -> ReleveComplet? { magasin.base.releve(id) }
+    func supprimerReleve(_ id: UUID) {
+        try? magasin.base.supprimerReleve(id)
+        releves = magasin.base.fichesReleves
+    }
+
+    func exporterReleves() -> Data? {
+        try? ReleveComplet.exporter(releves.compactMap { magasin.base.releve($0.id) }, app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+    }
+
+    private func photographier(_ b: some Boitier, _ m: ReleveComplet.Moment, pause: (() async throws -> Void)? = nil) async throws {
+        defer { withAnimation(.snappy) { copie = nil } }
+        let r = try await Lecteur().releverTout(b, m, vitesse: m == .enRoulant ? tableau.vitesse()?.valeur : nil, progression: { await self.avancerCopie($0) }, pause: pause)
+        copieVide = r.lues == 0
+        guard r.lues > 0 else { return }
+        try? magasin.base.garder(r)
+        withAnimation(.snappy) { releves = magasin.base.fichesReleves }
+    }
+
+    private func avancerCopie(_ p: Double) { copie?.part = p }
 
     private func radioChangee(_ r: Vgate.Radio) {
         switch r {
@@ -197,6 +238,8 @@ final class Liaison {
             fond = UIApplication.shared.beginBackgroundTask { finir() }
             await conduire()
             session = nil
+            // Boîtier perdu en route : rien n'est gardé à moitié.
+            if copie != nil { withAnimation(.snappy) { (copie, copieVide) = (nil, true) } }
             try? magasin.base.ecrire("journal", journal)
             if let r = vgate?.radio, r == .eteinte || r == .refusee { radioChangee(r) }
             // iOS ne doit pas suspendre l'app avant que la connexion suivante soit programmée.
@@ -218,7 +261,7 @@ final class Liaison {
                 vgate.liberer(reprise: enSuivi ? 60 : 15 * 60)
             }
         } else {
-            let b = Simulateur(directOuvert || enSuivi ? .conduite : magasin.options.scenario ?? .normal, delai: .milliseconds(directOuvert ? 13 : 34))
+            let b = Simulateur(directOuvert || enSuivi ? .conduite : magasin.options.scenario ?? .normal, delai: .milliseconds(directOuvert ? 45 : 34))
             try? await b.connecter()
             await boucle(b)
             if !directOuvert { for c in await b.recues { journal.noter("→ \(c)") } }
@@ -251,14 +294,16 @@ final class Liaison {
                 etat = partiel && r.mesures.count == 1 ? .voitureMuette : .connecte
             }
 
+            if let m = copie?.moment {
+                do { try await photographier(b, m) } catch { continue }
+                guard !Task.isCancelled else { return }
+            }
+
             // Branchée, la 12 V monte aussi : ce n'est pas un départ.
             let branchee = r.mesures.contains { $0.grandeur == .cableBranche && $0.valeur > 0 }
             surVoiture(tension > magasin.seuils.enCharge && !branchee)
             // Voiture éteinte, le direct s'arrête : ses lectures garderaient la voiture éveillée.
-            if enDirect || enSuivi, tension > magasin.seuils.enCharge {
-                if await suivreEnDirect(b, lecteur) { continue }
-                direct = [:]
-            }
+            if enDirect || enSuivi, tension > magasin.seuils.enCharge, await suivreEnDirect(b, lecteur) { continue }
             guard vgate != nil else { return }
             switch Suite.apres(tension: tension, premierPlan: premierPlan, trajet: enSuivi, seuils: magasin.seuils) {
             case .relireDans(let s):
@@ -277,32 +322,70 @@ final class Liaison {
 
     private var enDirect: Bool { directOuvert && premierPlan }
 
-    /// Lit toutes les 2 secondes tant que l'écran est ouvert ou qu'un trajet est en cours. Rend `true` quand un relevé complet est dû :
-    /// une fois par minute à l'écran, toutes les dix minutes en trajet.
+    /// Écran ouvert, lit sans pause pour le tableau de bord. Sinon, pendant un trajet, une lecture toutes les 2 secondes suffit.
+    /// Rend `true` quand un relevé complet est dû, et `false` quand plus personne n'attend de valeurs ou que la voiture s'éteint.
     private func suivreEnDirect(_ b: some Boitier, _ lecteur: Lecteur) async -> Bool {
-        let fin = Date().addingTimeInterval(enDirect ? 60 : 600)
-        var lectures = 0
         do {
-            try await lecteur.preparerDirect(b)
-            while enDirect || enSuivi, !Task.isCancelled {
-                let v = try await lecteur.lireDirect(b)
-                surEnergie(PointEnergie(date: Date(), v))
-                lectures += 1
-                // En trajet, le boîtier redonne la 12 V sans interroger la voiture : dès qu'elle s'éteint, les lectures cessent.
-                if enSuivi, lectures % 8 == 0 {
-                    let allumee = try await lecteur.tension(b).valeur > magasin.seuils.enCharge
-                    surVoiture(allumee)
-                    if !allumee { return false }
-                }
-                withAnimation(.smooth) {
-                    direct = v
-                    if let u = v[.tensionPack], let i = v[.courantPack] { puissances = puissances.suffix(59) + [u * i / 1000] }
-                }
-                if Date() > fin, vgate != nil { return true }
-                try await Task.sleep(for: .seconds(vgate == nil ? 0.8 : 2))
+            while !Task.isCancelled, enDirect || enSuivi {
+                if copie != nil { return true }
+                if let fini = enDirect ? try await montrer(b) : try await veiller(b, lecteur) { return fini }
             }
         } catch {}
         return false
+    }
+
+    private func montrer(_ b: some Boitier) async throws -> Bool? {
+        let fin = Date().addingTimeInterval(300)
+        var l = LecteurDirect(), tours = 0
+        try await l.preparer(b)
+        while enDirect, !Task.isCancelled {
+            try await l.tourner(b) { await self.recevoir($0) }
+            if let e = PointEnergie(tableau) { surEnergie(e) }
+            tours += 1
+            if l.muet { return false }
+            // Le boîtier redonne la 12 V sans interroger la voiture : dès qu'elle s'éteint, les lectures cessent, pour ne pas la garder éveillée.
+            if tours % 13 == 0 {
+                let allumee = try await lecteur12V(b)
+                surVoiture(allumee)
+                if !allumee { return false }
+            }
+            if Date() > fin, vgate != nil { return true }
+        }
+        return nil
+    }
+
+    private func lecteur12V(_ b: some Boitier) async throws -> Bool { try await Lecteur().tension(b).valeur > magasin.seuils.enCharge }
+
+    private func recevoir(_ l: LecteurDirect.Lecture) { tableau.recevoir(l) }
+    /// Le GPS donne la vitesse quand le boîtier se tait.
+    func vitesseGPS(_ v: Double?) { tableau.recevoirGPS(v) }
+
+    private func veiller(_ b: some Boitier, _ lecteur: Lecteur) async throws -> Bool? {
+        let fin = Date().addingTimeInterval(600)
+        var lectures = 0
+        try await lecteur.preparerDirect(b)
+        while enSuivi, !enDirect, copie == nil, !Task.isCancelled {
+            surEnergie(PointEnergie(date: Date(), try await lecteur.lireDirect(b)))
+            lectures += 1
+            // Une fois la voiture lancée, et une seule fois par trajet.
+            if copieEnRoulant, !copieFaite, let v = tableau.vitesse()?.valeur, v > 30 {
+                copieFaite = true
+                copie = (.enRoulant, 0)
+                try await photographier(b, .enRoulant) {
+                    try await lecteur.preparerDirect(b)
+                    self.surEnergie(PointEnergie(date: Date(), try await lecteur.lireDirect(b)))
+                }
+                try await lecteur.preparerDirect(b)
+            }
+            if lectures % 8 == 0 {
+                let allumee = try await lecteur12V(b)
+                surVoiture(allumee)
+                if !allumee { return false }
+            }
+            if Date() > fin, vgate != nil { return true }
+            try await Task.sleep(for: .seconds(2))
+        }
+        return nil
     }
 
     private func avancer(_ p: Double) { withAnimation(.snappy) { progression = p } }

@@ -82,6 +82,7 @@ struct AccueilVue: View {
             .lineLimit(1)
             .accessibilityElement(children: .combine)
         } boutons: {
+            if liaison.nom != nil || suivi.enCours != nil { BoutonRond(icone: "gauge.with.needle.fill", nom: "En direct") { direct = true } }
             BoutonRond(icone: "plus", nom: "Saisir une tension") { saisie = true }
             if liaison.nom != nil {
                 BoutonRond(icone: "arrow.clockwise", nom: "Faire un relevé", plein: true, progression: liaison.occupe ? liaison.progression : nil, action: liaison.relever)
