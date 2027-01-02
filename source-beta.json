@@ -24,6 +24,16 @@
       ],
       "versions": [
         {
+          "version": "0.2.0",
+          "buildVersion": "270021348",
+          "marketingVersion": "0.2.0-beta.1",
+          "date": "2027-01-02T13:50:31Z",
+          "localizedDescription": "Testée avec le simulateur, pas encore avec la voiture.\n\n- Trajets automatiques, à activer dans Réglages : départ et arrivée détectés iPhone verrouillé, avec ou sans boîtier.\n- Carnet dans l'onglet Historique : tracé, distance et durée, mois par mois.\n- « Dans la e-208 ? » quand l'app hésite. Vélo, marche et train sont écartés.\n- Un trajet reprend si iOS ferme l'app en route. Un début manqué est signalé, rien n'est inventé.\n- L'historique des batteries reste intact.\n",
+          "downloadURL": "https://github.com/ElProfessorFRidg/odb/releases/download/v0.2.0-beta.1/Volta208.ipa",
+          "size": 2142615,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.1.1",
           "buildVersion": "270021211",
           "marketingVersion": "0.1.1-beta.1",
@@ -47,7 +57,10 @@
       "appPermissions": {
         "entitlements": [],
         "privacy": {
-          "NSBluetoothAlwaysUsageDescription": "Volta 208 se connecte au boîtier branché dans la voiture pour lire l'état des deux batteries."
+          "NSBluetoothAlwaysUsageDescription": "Volta 208 se connecte au boîtier branché dans la voiture pour lire l'état des deux batteries.",
+          "NSLocationAlwaysAndWhenInUseUsageDescription": "« Toujours » laisse un trajet démarrer seul, iPhone verrouillé. Tes trajets restent sur l'iPhone.",
+          "NSLocationWhenInUseUsageDescription": "Volta 208 enregistre la carte, la vitesse et la distance de tes trajets. Ils restent sur l'iPhone.",
+          "NSMotionUsageDescription": "Volta 208 distingue la voiture de la marche, du vélo et du train."
         }
       }
     }
