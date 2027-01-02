@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 0.3.0-beta.1
+
+Testée avec le simulateur, pas encore avec la voiture.
+
+- Page d'un trajet : carte colorée selon la vitesse, courbe à parcourir au doigt, temps à l'arrêt, dénivelé et freinages forts.
+- Avec le boîtier : kWh utilisés et récupérés, part récupérée, kWh/100 km. Sans lui, « – ».
+- Totaux par semaine, mois et année. Étiquettes Perso et Pro, lieux à nommer.
+- Fusionner, couper et supprimer un trajet, avec annulation.
+- Export CSV et GPX, départ et arrivée masqués si tu veux.
+- Réglages : durée de conservation, tout effacer.
+
 ## 0.2.0-beta.1
 
 Testée avec le simulateur, pas encore avec la voiture.
