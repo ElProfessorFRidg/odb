@@ -242,8 +242,8 @@ private struct Paysage: View {
             let haut = g.size.height - 158, creux = CGFloat(68), large = g.size.width - F.l
             let segments = Courbe.segments(points.map { (date: $0.jour, valeur: $0.tension) }, trou: 2 * 86400).map { s in
                 s.indices.map { i in
-                    // Le boîtier arrondit au dixième : la moyenne de trois jours évite les marches. Le dernier point reste exact.
-                    let voisins = i == s.count - 1 ? s[i...i] : s[max(0, i - 1)...min(s.count - 1, i + 1)]
+                    // Le boîtier arrondit au dixième : la moyenne de cinq jours évite les marches. Le dernier point reste exact.
+                    let voisins = i == s.count - 1 ? s[i...i] : s[max(0, i - 2)...min(s.count - 1, i + 2)]
                     let v = voisins.map(\.valeur).reduce(0, +) / Double(voisins.count)
                     return CGPoint(x: max(0, s[i].date.timeIntervalSince(debut) / (30 * 86400)) * large, y: haut + creux * min(max((12.75 - v) / 0.85, 0), 1))
                 }
@@ -270,9 +270,11 @@ private struct Crete: Shape {
 
     func path(in r: CGRect) -> Path {
         func suivre(_ s: [CGPoint], _ p: inout Path) {
-            for (d, f) in zip(s, s.dropFirst()) {
-                let m = (d.x + f.x) / 2
-                p.addCurve(to: f, control1: CGPoint(x: m, y: d.y), control2: CGPoint(x: m, y: f.y))
+            // Catmull-Rom : en chaque point, la pente vise ses deux voisins.
+            for i in s.indices.dropLast() {
+                let (a, d, f, b) = (s[max(0, i - 1)], s[i], s[i + 1], s[min(s.count - 1, i + 2)])
+                p.addCurve(to: f, control1: CGPoint(x: d.x + (f.x - a.x) / 6, y: d.y + (f.y - a.y) / 6),
+                           control2: CGPoint(x: f.x - (b.x - d.x) / 6, y: f.y - (b.y - d.y) / 6))
             }
         }
         return Path { p in

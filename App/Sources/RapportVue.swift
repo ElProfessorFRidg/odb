@@ -13,7 +13,7 @@ struct RapportPDF: Identifiable {
     init?(_ m: Magasin) {
         url = URL.temporaryDirectory.appending(path: "Volta 208 \(Date().formatted(.iso8601.year().month().day())).pdf")
         let rendu = ImageRenderer(content: RapportVue(magasin: m).frame(width: Self.page.width, height: Self.page.height)
-            .environment(\.colorScheme, .light).environment(\.locale, Locale(identifier: "fr_FR")).environment(\.dynamicTypeSize, .medium).fontDesign(.rounded))
+            .environment(\.colorScheme, .light).environment(\.locale, Locale(identifier: "fr_FR")).environment(\.dynamicTypeSize, .medium))
         var page = Self.page
         guard let pdf = CGContext(url as CFURL, mediaBox: &page, nil) else { return nil }
         rendu.render { _, dessiner in
@@ -61,11 +61,17 @@ private struct RapportVue: View {
     var body: some View {
         let b = magasin.bilan, a = Affichage12V(b), g = GrosseBatterie(seuils: magasin.seuils)
         VStack(alignment: .leading, spacing: F.m) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Batteries de la e-208").font(.system(size: 26, weight: .bold))
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: F.xxs) {
+                    Text("Batteries de la e-208").font(.large(21))
+                    Text(Date().formatted(date: .long, time: .omitted)).fontWeight(.medium)
+                }
                 Spacer()
-                Text(Date().formatted(date: .long, time: .omitted)).foregroundStyle(c(Palette.texteDoux))
+                Voiture(niveau: magasin.derniere(.charge)?.valeur, statut: Color(a.encre.sombre)).frame(width: 144)
             }
+            .foregroundStyle(c(Palette.surMarque))
+            .padding(.horizontal, F.m).padding(.vertical, F.s)
+            .background(c(Palette.marqueVive), in: .rect(cornerRadius: F.m))
             if magasin.demo { Text("Données de démonstration").font(.headline).foregroundStyle(c(Affichage12V.urgent.encre)) }
 
             bloc("Batterie 12 V", [
@@ -98,11 +104,11 @@ private struct RapportVue: View {
 
     private func bloc(_ titre: String, _ v: [(String, String)]) -> some View {
         VStack(alignment: .leading, spacing: F.xs) {
-            Text(titre).font(.system(size: 17, weight: .bold)).foregroundStyle(c(Palette.marque))
+            Text(titre).font(.large(15)).foregroundStyle(c(Palette.marque))
             HStack(alignment: .top) {
                 ForEach(v, id: \.0) { nom, valeur in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(valeur).font(.system(size: 15, weight: .bold))
+                        Valeur(texte: valeur, police: .large(14), unite: .large(9), douce: c(Palette.texteDoux))
                         Text(nom).font(.system(size: 10)).foregroundStyle(c(Palette.texteDoux))
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }

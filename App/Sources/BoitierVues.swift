@@ -138,7 +138,7 @@ struct DirectVue: View {
                         .padding(.top, F.xxs)
                     }
                     .frame(height: 255)
-                    .overlay(alignment: .bottom) { VoitureEnRoute(puissance: liaison.etat == .connecte ? puissance : nil, niveau: liaison.direct[.charge]).frame(width: 178) }
+                    .overlay(alignment: .bottom) { VoitureEnRoute(puissance: liaison.etat == .connecte ? puissance : nil, niveau: liaison.direct[.charge], lecture: liaison.etat == .lecture).frame(width: 178) }
                     .frame(maxWidth: .infinity)
                     .carte(17)
                     .accessibilityElement(children: .combine)
@@ -178,6 +178,7 @@ struct DirectVue: View {
 private struct VoitureEnRoute: View {
     let puissance: Double?
     let niveau: Double?
+    let lecture: Bool
     @Environment(\.accessibilityReduceMotion) private var calme
     @State private var depart = Date()
 
@@ -185,7 +186,7 @@ private struct VoitureEnRoute: View {
         let roule = abs(puissance ?? 0) >= 1
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !roule || calme)) { t in
             Voiture(niveau: niveau ?? 0, statut: Color(Affichage12V.enCharge.encre.sombre), allumee: puissance != nil,
-                    flux: !roule ? nil : (puissance ?? 0) < 0 ? .depuisRoues : .versRoues, avance: t.date.timeIntervalSince(depart) * 89, contour: true)
+                    flux: !roule ? nil : (puissance ?? 0) < 0 ? .depuisRoues : .versRoues, lecture: lecture, avance: t.date.timeIntervalSince(depart) * 89, contour: true)
         }
     }
 }

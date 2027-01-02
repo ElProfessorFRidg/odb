@@ -47,6 +47,8 @@ captures() {
   xcrun simctl install "$T" "$APP"
   ATTENTE=13 capture prechauffage -demo bonne
   rm "$S/prechauffage.png"
+  xcrun simctl terminate "$T" $ID; xcrun simctl launch "$T" $ID -demo bonne -ecran historique > /dev/null; sample Volta208 4 -file build/profil.txt > /dev/null 2>&1 || true
+  echo "PROFIL"; sed -n '/Call graph/,/Thread_.*$/p;' build/profil.txt | head -3; awk '/Call graph/{g=1} /Total number/{g=0} g' build/profil.txt | sed -n '1,900p' | cut -c1-330; echo "FIN PROFIL"
   for A in sombre clair; do
     for E in accueil detail12V detailPack historique historiquePack saisie reglages seuils; do capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
     ATTENTE=8 capture "direct-$A" -demo bonne -ecran direct -apparence $A
@@ -87,7 +89,7 @@ filmer() { # nom de la vidéo, puis commande
   xcrun simctl io "$T" recordVideo --codec h264 --force "$S/$nom.mp4" > /dev/null 2>&1 & local film=$!
   sleep 2; "$@" || true; kill -INT $film; wait $film || true
   # De plusieurs dizaines de Mo à moins d'un.
-  avconvert --source "$S/$nom.mp4" --output "$S/$nom-leger.mp4" --preset Preset960x540 --replace > /dev/null && mv "$S/$nom-leger.mp4" "$S/$nom.mp4"
+  avconvert --source "$S/$nom.mp4" --output "$S/$nom-leger.mp4" --preset Preset640x480 --replace > /dev/null && mv "$S/$nom-leger.mp4" "$S/$nom.mp4"
 }
 
 lancement() { xcrun simctl launch --terminate-running-process "$T" $ID -AppleLanguages "(fr-FR)" -AppleLocale fr_FR -demo bonne -apparence sombre "$@" > /dev/null; sleep 6; }

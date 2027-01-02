@@ -5,7 +5,7 @@ App iPhone qui lit les deux batteries d'une Peugeot e-208 électrique par Blueto
 **Testée avec le simulateur, pas encore avec la voiture.**
 
 <p>
-<img src="https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/captures/accueil-sombre.png" width="200" alt="Accueil : jauge de la 12 V et grosse batterie">
+<img src="https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/captures/accueil-sombre.png" width="200" alt="Accueil : la voiture, sa 12 V et sa grosse batterie">
 <img src="https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/captures/detail12V-sombre.png" width="200" alt="Détail de la 12 V : courbe et tendance">
 <img src="https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/captures/detailPack-sombre.png" width="200" alt="Détail de la grosse batterie : santé et garantie">
 <img src="https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/captures/direct-sombre.png" width="200" alt="Direct : puissance en kilowatts">

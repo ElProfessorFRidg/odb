@@ -1,0 +1,371 @@
+import SwiftUI
+import VoltaCoeur
+
+// MARK: Navigation
+
+/// Titre d'une page d'onglet, et ses boutons réunis dans une capsule.
+struct Entete<Sous: View, Boutons: View>: View {
+    let titre: String
+    @ViewBuilder let sous: Sous
+    @ViewBuilder let boutons: Boutons
+
+    var body: some View {
+        HStack(spacing: F.xs) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(titre).font(.system(.largeTitle, weight: .black).width(.expanded)).foregroundStyle(Color(Palette.texte))
+                    .lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+                sous
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            Spacer(minLength: 0)
+            if Boutons.self != EmptyView.self { HStack(spacing: 0) { boutons }.surface(Capsule()) }
+        }
+        .frame(minHeight: F.xl)
+        .padding(.leading, F.m).padding(.trailing, F.s).padding(.vertical, F.xxs)
+    }
+}
+
+extension Entete where Sous == EmptyView {
+    init(_ titre: String, @ViewBuilder boutons: () -> Boutons) { self.init(titre: titre, sous: {}, boutons: boutons) }
+}
+
+/// Bouton rond de l'en-tête, avec un anneau de progression pendant une lecture.
+struct BoutonRond: View {
+    let icone: String
+    let nom: String
+    var plein = false
+    var progression: Double?
+    let action: () -> Void
+
+    var body: some View {
+        let repos = plein && progression == nil
+        Button(action: action) {
+            Image(systemName: icone)
+                .font(.title3.weight(.bold))
+                .symbolEffect(.pulse, isActive: progression != nil)
+                .foregroundStyle(Color(repos ? Palette.surMarque : plein ? Palette.marque : Palette.texte))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .frame(width: F.xl, height: F.xl)
+                .background { if plein { Circle().fill(Color(Palette.marqueVive)).scaleEffect(repos ? 1 : 0.01).opacity(repos ? 1 : 0) } }
+                .overlay {
+                    if let progression {
+                        Circle().inset(by: 3.5).stroke(Color(Palette.relief), lineWidth: F.xxs)
+                        Circle().inset(by: 3.5).trim(from: 0, to: max(0.03, progression))
+                            .stroke(Color(Palette.marqueVive), style: StrokeStyle(lineWidth: F.xxs, lineCap: .round)).rotationEffect(.degrees(-90))
+                            .animation(.smooth(duration: 0.4), value: progression)
+                    }
+                }
+                .contentShape(.circle)
+                .animation(.snappy, value: repos)
+        }
+        .buttonStyle(Pression())
+        .accessibilityLabel(nom)
+        .accessibilityValue(progression.map { "\(Int($0 * 100)) %" } ?? "")
+    }
+}
+
+/// Barre flottante des trois onglets. La pastille glisse vers l'onglet choisi.
+struct BarreOnglets: View {
+    /// Hauteur à laisser libre sous le contenu, depuis le bas de l'écran.
+    static let place: CGFloat = 97
+    static let onglets = [("Accueil", "car.fill"), ("Historique", "chart.xyaxis.line"), ("Réglages", "gearshape.fill")]
+    @Binding var onglet: Int
+    @State private var touches = [0, 0, 0]
+    @Namespace private var pastille
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(Self.onglets.enumerated()), id: \.offset) { i, o in
+                Button {
+                    touches[i] += 1
+                    onglet = i
+                } label: {
+                    Image(systemName: o.1)
+                        .font(.system(size: F.m, weight: .semibold))
+                        .symbolEffect(.bounce, value: touches[i])
+                        .foregroundStyle(Color(i == onglet ? Palette.marque : Palette.texte))
+                        .frame(width: F.xxl, height: F.xl)
+                        .background { if i == onglet { Capsule().fill(Color(Palette.fond)).matchedGeometryEffect(id: "pastille", in: pastille) } }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(o.0)
+                .accessibilityAddTraits(i == onglet ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Label(o.0, systemImage: o.1) }
+            }
+        }
+        .padding(F.xxs)
+        .surface(Capsule())
+        .background { Capsule().fill(Color(Palette.surface)).shadow(color: .black.opacity(0.21), radius: F.s, y: F.xxs) }
+        .animation(.snappy(duration: 0.3), value: onglet)
+        .sensoryFeedback(.selection, trigger: onglet)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+    }
+}
+
+/// Choix en pastilles. Le fond orange glisse vers l'option active.
+struct Pastilles<T: Hashable>: View {
+    let titre: String
+    let choix: [(valeur: T, nom: String)]
+    @Binding var valeur: T
+    @Environment(\.dynamicTypeSize) private var taille
+    @Namespace private var pastille
+
+    var body: some View {
+        Group {
+            if taille.isAccessibilitySize {
+                ScrollView(.horizontal, showsIndicators: false) { rangee(large: false) }
+            } else { rangee(large: true) }
+        }
+        .padding(F.xxs)
+        .surface(Capsule())
+        .clipShape(.capsule)
+        .sensoryFeedback(.selection, trigger: valeur)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(titre)
+    }
+
+    private func rangee(large: Bool) -> some View {
+        HStack(spacing: F.xxs) {
+            ForEach(choix, id: \.valeur) { c in
+                let actif = c.valeur == valeur
+                Button { withAnimation(.snappy(duration: 0.3)) { valeur = c.valeur } } label: {
+                    Text(c.nom)
+                        .font(.subheadline.weight(actif ? .bold : .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, large ? F.xxs : F.s)
+                        .frame(maxWidth: large ? .infinity : nil, minHeight: 45)
+                        .foregroundStyle(Color(actif ? Palette.surMarque : Palette.texteDoux))
+                        .background { if actif { Capsule().fill(Color(Palette.marqueVive)).matchedGeometryEffect(id: "pastille", in: pastille) } }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(c.nom == "Temp." ? "Température" : c.nom)
+                .accessibilityAddTraits(actif ? .isSelected : [])
+            }
+        }
+    }
+}
+
+// MARK: Valeurs
+
+/// Un nombre large et gras, suivi de son unité plus petite.
+struct Valeur: View {
+    let texte: String
+    var police = Font.large(.title3)
+    var unite = Font.large(.footnote)
+    var douce = Color(Palette.texteDoux)
+
+    var body: some View {
+        let (n, u) = Self.couper(texte)
+        Text("\(Text(n).font(police))\(Text(u.isEmpty ? "" : "\u{00A0}" + u).font(unite).foregroundStyle(douce))")
+            .lineLimit(1).minimumScaleFactor(0.55)
+    }
+
+    /// « 93,1 % » donne « 93,1 » et « % ». « À surveiller » reste entier.
+    static func couper(_ t: String) -> (String, String) {
+        guard let i = t.lastIndex(where: { $0 == " " || $0 == "\u{00A0}" }), t[..<i].contains(where: \.isNumber), !t[i...].contains(where: \.isNumber) else { return (t, "") }
+        return (String(t[..<i]), String(t[t.index(after: i)...]))
+    }
+}
+
+/// Petite étiquette à chasse fixe.
+struct Puce: View {
+    let texte: String
+    var icone: String?
+    var encre = Color(Palette.texte)
+    var fond = Color(Palette.relief)
+
+    var body: some View {
+        HStack(spacing: F.xxs) {
+            if let icone { Image(systemName: icone).imageScale(.small) }
+            Text(texte)
+        }
+        .font(.system(.footnote, design: .monospaced, weight: .semibold))
+        .lineLimit(1)
+        .foregroundStyle(encre)
+        .padding(.horizontal, 11).frame(minHeight: 29)
+        .background(fond, in: .capsule)
+    }
+}
+
+/// Rien à montrer : un cadre en pointillés, une icône, un mot.
+struct Vide: View {
+    let icone: String
+    let texte: String
+    var hauteur = F.graphe
+
+    var body: some View {
+        VStack(spacing: F.s) {
+            Image(systemName: icone).font(.system(size: 42, weight: .bold)).foregroundStyle(Color(Palette.marque)).accessibilityHidden(true)
+            Text(texte).font(.large(.title3)).foregroundStyle(Color(Palette.texte)).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: hauteur)
+        .padding(F.s)
+        .overlay {
+            RoundedRectangle(cornerRadius: F.l, style: .continuous).inset(by: 1)
+                .stroke(Color(Palette.texteDoux).opacity(0.55), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [F.xs, F.xs]))
+        }
+    }
+}
+
+/// Petite carte : une icône ou un dessin, un nombre, un nom.
+struct Tuile<Dessin: View>: View {
+    let nom: String
+    let valeur: String
+    @ViewBuilder let dessin: Dessin
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: F.xs) {
+            dessin.frame(height: F.l)
+            VStack(alignment: .leading, spacing: 0) {
+                Valeur(texte: valeur).foregroundStyle(Color(Palette.texte))
+                Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .carte(F.s, rayon: F.m)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(nom)
+        .accessibilityValue(valeur)
+    }
+}
+
+extension Tuile where Dessin == IconeTuile {
+    init(_ g: Grandeur, _ valeur: String?) { self.init(nom: g == .tension12VVoiture ? "12 V" : Textes.nom(g), valeur: valeur ?? "–") { IconeTuile(nom: g.icone) } }
+    init(nom: String, valeur: String, icone: String) { self.init(nom: nom, valeur: valeur) { IconeTuile(nom: icone) } }
+}
+
+struct IconeTuile: View {
+    let nom: String
+    var body: some View {
+        Image(systemName: nom).font(.title3.weight(.semibold)).foregroundStyle(Color(Palette.marque)).frame(height: F.l).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// Grille de tuiles : trois par ligne, deux puis une quand le texte grandit.
+struct Grille<Contenu: View>: View {
+    var colonnes = 3
+    @ViewBuilder let contenu: Contenu
+    @Environment(\.dynamicTypeSize) private var taille
+    var body: some View {
+        let n = taille.isAccessibilitySize ? 1 : taille > .xLarge ? min(2, colonnes) : colonnes
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: F.s), count: n), spacing: F.s) { contenu }
+    }
+}
+
+// MARK: Réglages
+
+/// Carte qui regroupe des lignes, séparées par un trait.
+struct Bloc<Contenu: View>: View {
+    @ViewBuilder let contenu: Contenu
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { contenu }
+            .foregroundStyle(Color(Palette.texte))
+            .padding(.horizontal, F.m).padding(.vertical, F.xxs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface(RoundedRectangle(cornerRadius: F.l, style: .continuous))
+    }
+}
+
+struct Trait: View {
+    var body: some View { Rectangle().fill(Color(Palette.trait)).frame(height: 1).accessibilityHidden(true) }
+}
+
+/// Icône, nom, puis valeur ou réglage à droite.
+struct Ligne<Fin: View>: View {
+    let icone: String
+    let nom: String
+    var couleur = Palette.marque
+    var valeur = ""
+    @ViewBuilder let fin: Fin
+    @Environment(\.dynamicTypeSize) private var taille
+
+    var body: some View {
+        HStack(spacing: F.s) {
+            Pictogramme(nom: icone, couleur: couleur)
+            // Texte très agrandi : la valeur passe sous le nom.
+            if taille.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(nom).fontWeight(.medium)
+                    if !valeur.isEmpty { Text(valeur).foregroundStyle(Color(Palette.texteDoux)) }
+                }
+                Spacer(minLength: F.xs)
+            } else {
+                Text(nom).fontWeight(.medium)
+                Spacer(minLength: F.xs)
+                Text(valeur).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
+            }
+            fin
+        }
+        .frame(minHeight: F.xl)
+        .contentShape(.rect)
+    }
+}
+
+extension Ligne where Fin == Chevron {
+    init(_ icone: String, _ nom: String, _ valeur: String = "") { self.init(icone: icone, nom: nom, valeur: valeur) { Chevron() } }
+}
+
+/// L'icône d'une ligne, dans un petit carré arrondi.
+struct Pictogramme: View {
+    let nom: String
+    var couleur = Palette.marque
+    var body: some View {
+        Image(systemName: nom).font(.subheadline.weight(.semibold)).foregroundStyle(Color(couleur))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: F.l, height: F.l)
+            .background(Color(Palette.relief), in: .rect(cornerRadius: 11, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true)
+    }
+}
+
+/// Une valeur avec deux boutons ronds, moins et plus.
+struct Reglage: View {
+    let icone: String
+    let nom: String
+    let valeur: String
+    var couleur = Palette.marque
+    let changer: (Double) -> Void
+    @Environment(\.dynamicTypeSize) private var taille
+
+    var body: some View {
+        let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: F.xs))
+        d {
+            HStack(spacing: F.xs) {
+                Pictogramme(nom: icone, couleur: couleur)
+                Text(nom).fontWeight(.medium)
+                Spacer(minLength: F.xxs)
+                Text(valeur).font(.large(.callout)).contentTransition(.numericText())
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(minHeight: F.xl)
+            HStack(spacing: F.xxs) { bouton("minus", -1); bouton("plus", 1) }
+        }
+        .padding(.vertical, F.xxs)
+        .sensoryFeedback(.selection, trigger: valeur)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(nom)
+        .accessibilityValue(valeur)
+        .accessibilityAdjustableAction { changer($0 == .increment ? 1 : -1) }
+    }
+
+    private func bouton(_ i: String, _ sens: Double) -> some View {
+        Button { withAnimation(.snappy) { changer(sens) } } label: {
+            Image(systemName: i).font(.body.weight(.bold)).foregroundStyle(Color(Palette.texte))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: 45, height: 45)
+                .background { Circle().fill(Color(Palette.relief)).overlay { Circle().strokeBorder(Color(Palette.lisere)) } }
+        }
+        .buttonStyle(Pression())
+    }
+}
