@@ -1,5 +1,15 @@
 # Nouveautés
 
+## 0.2.0-beta.1
+
+Testée avec le simulateur, pas encore avec la voiture.
+
+- Trajets automatiques, à activer dans Réglages : départ et arrivée détectés iPhone verrouillé, avec ou sans boîtier.
+- Carnet dans l'onglet Historique : tracé, distance et durée, mois par mois.
+- « Dans la e-208 ? » quand l'app hésite. Vélo, marche et train sont écartés.
+- Un trajet reprend si iOS ferme l'app en route. Un début manqué est signalé, rien n'est inventé.
+- L'historique des batteries reste intact.
+
 ## 0.1.1-beta.1
 
 - Accueil redessiné autour de la voiture : la 12 V sous le capot, la grosse batterie dans le plancher, et les 30 derniers jours en paysage.
