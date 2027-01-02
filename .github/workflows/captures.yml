@@ -1,7 +1,7 @@
 name: Captures
 
 # À la demande : depuis l'onglet Actions, ou avec [captures] dans le message du commit.
-# [apercu] ne prend que quelques écrans et trois vidéos, rangés à part sur la branche altstore-source.
+# [trajets] ne joue que les tests des trajets. [apercu] ne prend que quelques écrans et trois vidéos, rangés à part sur la branche altstore-source.
 on:
   push:
     branches: ["**", "!altstore-source"]
@@ -16,13 +16,13 @@ permissions:
 
 jobs:
   captures:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[captures]') || contains(github.event.head_commit.message, '[apercu]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[captures]') || contains(github.event.head_commit.message, '[trajets]') || contains(github.event.head_commit.message, '[apercu]')
     runs-on: macos-26
     timeout-minutes: 34
     strategy:
       fail-fast: false
       matrix:
-        partie: ${{ fromJSON(contains(github.event.head_commit.message, '[apercu]') && '["apercu"]' || '["captures", "tests"]') }}
+        partie: ${{ fromJSON(contains(github.event.head_commit.message, '[apercu]') && '["apercu"]' || contains(github.event.head_commit.message, '[trajets]') && '["trajets"]' || '["captures", "tests"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:

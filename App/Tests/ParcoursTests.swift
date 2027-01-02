@@ -2,7 +2,7 @@ import CoreLocation
 import XCTest
 
 /// Le parcours entier sur un iPhone simulé, avec le faux boîtier et une vraie base sur disque.
-/// `outils/captures.sh tests` lance `test1` et `test4`, redémarre l'iPhone, installe une version plus récente par-dessus, puis lance `test2`.
+/// `outils/captures.sh tests` lance `test1` et `test4`, redémarre l'iPhone, installe une version plus récente par-dessus, puis lance `test2` et `test6`.
 final class ParcoursTests: XCTestCase {
     // Les machines de GitHub sont parfois très lentes : ce délai n'est atteint que si quelque chose manque vraiment.
     private let attente = 55.0
@@ -111,8 +111,10 @@ final class ParcoursTests: XCTestCase {
         for _ in 0..<5 { app.swipeUp() }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '(999)'")).firstMatch.waitForExistence(timeout: attente), "La nouvelle version n'est pas installée")
         photo("parcours-8-mise-a-jour")
+    }
 
-        // Le trajet enregistré avant le redémarrage et la mise à jour.
+    /// Le trajet enregistré avant le redémarrage et la mise à jour.
+    @MainActor func test6CarnetMisAJour() throws {
         let trajets = lancer(base: "trajets")
         trajets.buttons["Historique"].tap()
         XCTAssertTrue(ligneTrajet(trajets).waitForExistence(timeout: attente), "Le trajet a disparu")
@@ -165,9 +167,10 @@ final class ParcoursTests: XCTestCase {
         placer(0, kmh: 0)
         let app = lancer(base: "trajets", "-arret", "20")
         activerLesTrajets(app)
-        repondre("active")
+        // La seconde fenêtre parle aussi de l'app « active » : le début du mot les distingue.
+        repondre("Autoriser lorsque")
         photo("trajet-1-toujours")
-        repondre("Toujours")
+        repondre("Toujours autoriser")
         photo("trajet-2-active")
         XCTAssertFalse(app.buttons["Autoriser"].waitForExistence(timeout: 3), "La position n'est pas autorisée")
 
