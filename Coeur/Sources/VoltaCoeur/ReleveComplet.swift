@@ -4,7 +4,7 @@ import Foundation
 public struct ReleveComplet: Codable, Identifiable, Sendable, Hashable {
     /// Ce que fait la voiture, choisi par l'utilisateur.
     public enum Moment: String, Codable, CaseIterable, Sendable {
-        case contact, prete, frein, marcheArriere, feux, chauffage, clim, degivrage, enCharge, enRoulant, garee
+        case contact, prete, frein, marcheArriere, feux, chauffage, clim, degivrage, enCharge, garee
         public var nom: String {
             switch self {
             case .contact: "Contact mis"
@@ -16,7 +16,6 @@ public struct ReleveComplet: Codable, Identifiable, Sendable, Hashable {
             case .clim: "Climatisation"
             case .degivrage: "Dégivrage"
             case .enCharge: "En charge"
-            case .enRoulant: "En roulant"
             case .garee: "Garée"
             }
         }
@@ -42,21 +41,18 @@ public struct ReleveComplet: Codable, Identifiable, Sendable, Hashable {
     public var id = UUID()
     public var date: Date
     public var moment: Moment
-    /// Du GPS, en km/h, pendant un trajet. Jamais la position.
-    public var vitesse: Double?
     public var lectures: [Lecture] = []
     public var lues: Int { lectures.count { $0.brut != nil } }
     public var fiche: Fiche { Fiche(id: id, date: date, moment: moment, lues: lues, demandees: lectures.count) }
 
-    public init(date: Date, moment: Moment, vitesse: Double? = nil) { (self.date, self.moment, self.vitesse) = (date, moment, vitesse) }
+    public init(date: Date, moment: Moment) { (self.date, self.moment) = (date, moment) }
 }
 
 extension Lecteur {
     /// Lit une fois chaque code documenté, et aucun autre. Un calculateur qui ne répond pas trois fois de suite est laissé tranquille.
-    /// `pause` est appelée tous les 21 codes : pendant un trajet, l'énergie continue d'être mesurée.
-    public func releverTout(_ b: some Boitier, _ moment: ReleveComplet.Moment, vitesse: Double? = nil, maintenant: Date = Date(),
-                            progression: @Sendable (Double) async -> Void = { _ in }, pause: (() async throws -> Void)? = nil) async throws -> ReleveComplet {
-        var r = ReleveComplet(date: maintenant, moment: moment, vitesse: vitesse)
+    public func releverTout(_ b: some Boitier, _ moment: ReleveComplet.Moment, maintenant: Date = Date(),
+                            progression: @Sendable (Double) async -> Void = { _ in }) async throws -> ReleveComplet {
+        var r = ReleveComplet(date: maintenant, moment: moment)
         let codes = profil.calculateurs.map { c in (c, profil.codes.filter { $0.calculateur == c.nom }) }
         let total = Double(codes.map(\.1.count).reduce(0, +))
         for c in CommandeELM.demarrage { _ = try await b.envoyer(c) }
@@ -65,10 +61,6 @@ extension Lecteur {
             var muet = 0
             for code in liste where muet < 3 {
                 guard let commande = CommandeELM.lire(code, profil: profil) else { continue }
-                if let pause, r.lectures.count % 21 == 20 {
-                    try await pause()
-                    for c in CommandeELM.selectionner(calculateur, profil: profil) { _ = try await b.envoyer(c) }
-                }
                 let debut = ContinuousClock.now
                 var l = ReleveComplet.Lecture(calculateur: code.calculateur, identifiant: code.identifiant, brut: nil, refus: nil, ms: 0)
                 do {
@@ -111,13 +103,7 @@ public struct Changement: Identifiable, Sendable, Hashable {
     public var avant, apres: String
     public var id: String { code.id }
 
-    /// Les deux valeurs lisibles si la formule est connue, sinon les octets, raccourcis.
-    public var textes: (avant: String, apres: String) { (Self.texte(code, avant), Self.texte(code, apres)) }
-
-    public static func texte(_ c: Code, _ brut: String) -> String {
-        if let v = ReponseELM.hexa(brut).flatMap(c.valeur) { return [Textes.nombre(v, max: abs(v) < 10 ? 2 : 1), c.unite].compactMap { $0 }.joined(separator: " ") }
-        return brut.count <= 12 ? brut : "\(brut.prefix(8))…"
-    }
+    public var textes: (avant: String, apres: String) { (code.texte(ReponseELM.hexa(avant) ?? []), code.texte(ReponseELM.hexa(apres) ?? [])) }
 }
 
 extension ReleveComplet {
@@ -131,8 +117,8 @@ extension ReleveComplet {
     }
 
     private struct Fichier: Codable {
-        struct Ligne: Codable { var calculateur, identifiant, nom: String; var valeur: Double?; var unite, brut, refus: String?; var ms: Int }
-        struct Un: Codable { var moment: String; var date: Date; var vitesseGPS: Double?; var lectures: [Ligne] }
+        struct Ligne: Codable { var calculateur, identifiant, nom: String; var valeur: Double?; var etat, unite, brut, refus: String?; var ms: Int }
+        struct Un: Codable { var moment: String; var date: Date; var lectures: [Ligne] }
         var format = "volta208-releves-complets"
         var version = 1
         var app: String
@@ -147,10 +133,10 @@ extension ReleveComplet {
         func ligne(_ l: Lecture) -> Fichier.Ligne {
             let c = l.code
             let v: Double? = l.octets.flatMap { c?.valeur($0) }
-            return .init(calculateur: l.calculateur, identifiant: l.identifiant, nom: c?.nom ?? "", valeur: v, unite: c?.unite, brut: l.brut, refus: l.refus, ms: l.ms)
+            return .init(calculateur: l.calculateur, identifiant: l.identifiant, nom: c?.nom ?? "", valeur: v, etat: c?.etats == nil ? nil : l.octets.flatMap { c?.texte($0) }, unite: c?.unite, brut: l.brut, refus: l.refus, ms: l.ms)
         }
         let releves = l.sorted { $0.date < $1.date }.map { r in
-            Fichier.Un(moment: r.moment.nom, date: r.date, vitesseGPS: r.vitesse.map { ($0 * 10).rounded() / 10 }, lectures: r.lectures.map(ligne))
+            Fichier.Un(moment: r.moment.nom, date: r.date, lectures: r.lectures.map(ligne))
         }
         return try e.encode(Fichier(app: app, releves: releves))
     }

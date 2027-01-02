@@ -11,12 +11,19 @@ struct ListeBlancheTests {
         let permis = Set((0...0xFFFF).map { String(format: "%04X", $0) }.filter { CommandeELM("22" + $0) != nil })
         #expect(permis == Set(Profil.e208.donnees.map(\.identifiant) + Code.e208.map(\.identifiant)))
         // Un code de plus se voit ici : chacun doit avoir une source publiée.
-        #expect(Code.e208.count == 147 && permis.count == 137)
+        #expect(Code.e208.count == 271 && permis.count == 249)
     }
 
     /// Numéro de série de la voiture, du calculateur, date de fabrication, versions : jamais demandés.
     @Test(arguments: ["F190", "F18C", "F18B", "F193", "F195", "F187", "F197"])
     func aucunIdentifiantDeLaVoiture(_ did: String) { #expect(CommandeELM("22" + did) == nil) }
+
+    /// Freins, direction, caméra, radar, boîtier de servitude : des propriétaires y ont vu des voyants s'allumer. L'app ne sait pas leur parler.
+    @Test(arguments: ["6AD", "6B5", "74A", "6B6", "752", "75F", "7DF", "7E0"])
+    func seulsLesCalculateursDeLaTractionSontJoints(_ adresse: String) {
+        #expect(CommandeELM("ATSH" + adresse) == nil)
+        #expect(Profil.e208.calculateurs.map(\.requete) == ["6B4", "6A2", "590", "6A6"])
+    }
 
     @Test(arguments: ["14FFFFFF", "2701", "2ED4100000", "2FD410", "31010203", "22D410\r14FFFFFF", "22D41", "22D411", "22d410", " 22D410",
                       "ATSH7E0", "ATSH6B4\r", "ATCRA7E8", "ATMA", "ATPP0CSV23", "ATSP0", "ATBRD23", "", "?", "0100", "03", "04"])

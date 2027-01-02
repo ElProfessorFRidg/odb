@@ -38,7 +38,7 @@ struct ReleveCompletTests {
         try await s.connecter()
         let r = try await lire(s, .garee)
         // Trois essais par calculateur, jamais plus.
-        #expect(r.lues == 0 && r.lectures.count <= 3 * 6 && r.lectures.allSatisfy { $0.refus == "aucune donnée" })
+        #expect(r.lues == 0 && r.lectures.count <= 3 * 4 && r.lectures.allSatisfy { $0.refus == "aucune donnée" })
     }
 
     @Test func coupureRienDAMoitie() async throws {
@@ -51,29 +51,19 @@ struct ReleveCompletTests {
         let s = Simulateur()
         try await s.connecter()
         let a = try await lire(s, .prete)
-        var b = try await lire(s, .enRoulant)
-        (b.date, b.vitesse) = (T0 + 60, 51.26)
+        var b = try await lire(s, .frein)
+        b.date = T0 + 60
         let d = try ReleveComplet.exporter([b, a], app: "0.0.0")
         let o = try JSONSerialization.jsonObject(with: d) as! [String: Any], l = o["releves"] as! [[String: Any]]
-        #expect(l.map { $0["moment"] as! String } == ["Prête", "En roulant"] && l[1]["vitesseGPS"] as! Double == 51.3)
+        #expect(l.map { $0["moment"] as! String } == ["Prête", "Frein appuyé"])
         let un = (l[0]["lectures"] as! [[String: Any]]).first { $0["identifiant"] as! String == "D815" }!
         #expect(un["brut"] as! String == "18E0" && un["valeur"] as! Double == 398 && un["nom"] as! String == "Tension" && un["unite"] as! String == "V")
+        let frein = (l[0]["lectures"] as! [[String: Any]]).first { $0["identifiant"] as! String == "D403" }!
+        #expect(frein["etat"] as! String == "Relâché")
         // Ni lieu, ni numéro de série, ni kilométrage.
         let texte = String(decoding: d, as: UTF8.self).lowercased()
         for mot in ["latitude", "longitude", "position", "f190", "f18c", "d49c", "vlink"] { #expect(!texte.contains(mot)) }
         #expect(try JSONDecoder().decode([ReleveComplet].self, from: JSONEncoder().encode([a, b])) == [a, b])
-    }
-
-    @Test func energieMesureePendantLeReleve() async throws {
-        let s = Simulateur(.conduite), l = Lecteur()
-        try await s.connecter()
-        var puissances: [PointEnergie] = []
-        let r = try await l.releverTout(s, .enRoulant, pause: {
-            try await l.preparerDirect(s)
-            puissances.append(PointEnergie(date: T0, try await l.lireDirect(s)))
-        })
-        #expect(puissances.count == Code.e208.count / 21 && puissances.allSatisfy { $0.puissance != nil })
-        #expect(r.lectures.map(\.id).sorted() == Code.e208.map(\.id).sorted() && r.lues == r.lectures.count)
     }
 
     @Test func soixanteRelevesGardes() throws {

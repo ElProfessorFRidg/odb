@@ -83,14 +83,16 @@ public actor Simulateur: Boitier {
         switch "\(calculateur) \(did)" {
         case "VCU D402", "VCU D802": return n(c.vitesse * 3.6 * 128, 2)
         case "VCU D8D9": return n(c.moteur * 10, 2)
-        case "VCU D8D0", "VCU D880", "Moteur DCB6": return n(c.couple * 10, 2)
+        case "VCU D8D0", "VCU D880": return n(c.couple * 10, 2)
+        case "Moteur DCB6": return n(c.couple * 32, 2)
+        case "Moteur DC5B": return n((c.couple + 1638.3) * 10, 2)
         case "VCU D8CF", "Moteur DC00": return n(c.regime, 2)
         case "VCU D407": return n(c.accelerateur * 2, 1)
         case "VCU D403", "VCU D463", "VCU D4B7": return [moment.frein || roule && c.freine ? 1 : 0]
         case "VCU D4E7", "VCU D85D", "VCU D8C2": return [UInt8(roule ? 3 : moment.rapport)]
         case "VCU D819": return [6]
         case "VCU D818": return [3]
-        case "VCU D8C5", "ABS D426": return [roule || moment.rapport != 0 ? 0 : 1]
+        case "VCU D8C5": return [roule || moment.rapport != 0 ? 0 : 1]
         case "VCU D8CD": return n(roule ? 41 : 19, 2)
         case "VCU D8CE": return n(roule ? 33 : 18, 2)
         case "VCU D8D6": return n(roule ? 29 : 18, 2)
@@ -98,6 +100,17 @@ public actor Simulateur: Boitier {
         case "VCU D8FB": return n(moment.chauffage ? 523 : roule ? 447 : 214, 2)
         case "VCU D496": return n(36, 2)
         case "Moteur DC04": return n((roule ? 37 : 18) * 64, 2)
+        case "Moteur DC10": return n((roule ? 34 : 18) * 64, 2)
+        case "Moteur DC6E": return n((roule ? 31 : 18) * 64, 2)
+        case "Moteur DC70": return n((roule ? 52 : 19) * 64, 2)
+        case "Moteur DC71": return n((roule ? 63 : 20) * 64, 2)
+        case "VCU D80F": return n(398 * 2, 2)
+        case "VCU D465": return n(1013, 2)
+        case "VCU D46C": return n(150 * 128, 2)
+        case "VCU D822": return n(1440, 2)
+        case "VCU D8E2", "Chargeur D828": return [144]
+        case "Chargeur D826": return [roule ? 33 : 18]
+        case "BMS D813", "Chargeur D813": return [2]
         case "BMS D87D": return [55]
         case "BMS D817": return [60]
         case "BMS D871": return n((-94 + 500) * 128, 4)

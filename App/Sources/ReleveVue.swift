@@ -13,7 +13,6 @@ extension ReleveComplet.Moment {
         case .clim: "snowflake"
         case .degivrage: "windshield.front.and.heat.waves"
         case .enCharge: "ev.charger.fill"
-        case .enRoulant: "road.lanes"
         case .garee: "parkingsign"
         }
     }
@@ -27,20 +26,15 @@ struct RelevesVue: View {
     @State private var erreur = false
     @State private var effacer = false
 
-    /// Rien à toucher en roulant : le relevé s'y fait seul.
-    private static let moments = ReleveComplet.Moment.allCases.filter { $0 != .enRoulant }
-
     var body: some View {
-        @Bindable var liaison = liaison
         let pris = Set(liaison.releves.map(\.moment))
         ScrollView {
             VStack(spacing: F.s) {
                 Grille {
-                    ForEach(Self.moments, id: \.self) { m in bouton(m, fait: pris.contains(m)) }
+                    ForEach(ReleveComplet.Moment.allCases, id: \.self) { m in bouton(m, fait: pris.contains(m)) }
                 }
                 .disabled(liaison.copie != nil || liaison.nom == nil || suivi.enCours != nil)
                 if liaison.copieVide { Label("La voiture ne répond pas", systemImage: "moon.zzz.fill").foregroundStyle(Color(Palette.texte)).frame(maxWidth: .infinity, alignment: .leading).carte(17) }
-                Bloc { Toggle(isOn: $liaison.copieEnRoulant) { Ligne(icone: "road.lanes", nom: "Aussi en roulant") { EmptyView() } } }
                 if !liaison.releves.isEmpty {
                     Bloc {
                         ForEach(Array(liaison.releves.enumerated()), id: \.element.id) { i, f in
@@ -144,7 +138,7 @@ private struct ComparaisonVue: View {
         .onAppear { if reference == nil, valeurs.isEmpty { reference = (autres.first { $0.moment == .prete } ?? autres.first)?.id } }
         .task(id: reference) {
             guard let r = liaison.releve(fiche.id) else { return }
-            valeurs = r.lectures.compactMap { l in l.code.map { ($0, l.brut.map { b in Changement.texte(l.code!, b) } ?? "–") } }
+            valeurs = r.lectures.compactMap { l in l.code.map { ($0, l.octets.map($1.texte) ?? "–") } }
             changements = reference.flatMap(liaison.releve).map(r.changements) ?? []
         }
     }

@@ -5,9 +5,7 @@
     { "nom": "BMS", "requete": "6B4", "reponse": "694" },
     { "nom": "VCU", "requete": "6A2", "reponse": "682" },
     { "nom": "Chargeur", "requete": "590", "reponse": "58F" },
-    { "nom": "Moteur", "requete": "6A6", "reponse": "686" },
-    { "nom": "ABS", "requete": "6AD", "reponse": "68D" },
-    { "nom": "Direction", "requete": "6B5", "reponse": "695" }
+    { "nom": "Moteur", "requete": "6A6", "reponse": "686" }
   ],
   "donnees": [
     { "grandeur": "charge", "calculateur": "BMS", "identifiant": "D410", "debut": 4, "octets": 2, "diviseur": 512, "min": 0, "max": 100.5 },

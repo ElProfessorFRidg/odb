@@ -8,7 +8,7 @@ public enum Direct: String, CaseIterable, Codable, Sendable {
     case exterieur = "VCU D434", batterie12V = "VCU D496"
     case tension = "BMS D815", courant = "BMS D816", charge = "BMS D410", energie = "BMS D865", tension12V = "BMS D822"
     case batterie = "BMS D877", batterieMin = "BMS D87D", batterieMax = "BMS D817", rechargePermise = "BMS D871", puissancePermise = "BMS D873"
-    case onduleur = "Moteur DC04"
+    case onduleur = "Moteur DC04", stator = "Moteur DC70", rotor = "Moteur DC71"
     case courant12V = "Chargeur D829", prise = "Chargeur D82B"
 
     public var code: Code { Self.codes[self]! }
@@ -20,7 +20,7 @@ public enum Direct: String, CaseIterable, Codable, Sendable {
     static let lentes: [String: [Direct]] = [
         "VCU": [.rapport, .mode, .moteur, .rapport, .eauMoteur, .freinParking, .rapport, .eauTraction, .convertisseur, .rapport, .eauChauffage, .exterieur, .batterie12V],
         "BMS": [.charge, .energie, .batterie, .tension12V, .batterieMin, .batterieMax, .puissancePermise, .rechargePermise],
-        "ailleurs": [.onduleur, .courant12V, .prise],
+        "ailleurs": [.onduleur, .courant12V, .stator, .prise, .rotor],
     ]
 }
 
@@ -47,9 +47,9 @@ public struct LecteurDirect: Sendable {
         }
         for d in (Direct.rapides + lente("VCU")).filter(permis) { try await lire(d, b, recu) }
         for d in [.tension, .courant].filter(permis) + lente("BMS") { try await lire(d, b, recu) }
-        if tour % 5 == 4 {
+        if tour % 3 == 2 {
             let l = (Direct.lentes["ailleurs"] ?? []).filter(permis)
-            if !l.isEmpty { try await lire(l[tour / 5 % l.count], b, recu) }
+            if !l.isEmpty { try await lire(l[tour / 3 % l.count], b, recu) }
         }
         tour += 1
     }

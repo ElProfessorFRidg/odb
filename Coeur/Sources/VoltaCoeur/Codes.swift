@@ -13,6 +13,8 @@ public struct Code: Codable, Sendable, Identifiable, Hashable {
     public let min, max: Double?
     public let preuve: Preuve
     public let source: String?
+    /// Ce que veut dire chaque nombre, pour un état : 0 « Relâché », 1 « Appuyé ».
+    public let etats: [String: String]?
 
     public var id: String { "\(calculateur) \(identifiant)" }
 
@@ -21,6 +23,16 @@ public struct Code: Codable, Sendable, Identifiable, Hashable {
         guard let debut, let octets,
               let v = Profil.convertir(utiles, debut: debut, octets: octets, signe: signe == true, diviseur: diviseur ?? 1, decalage: decalage ?? 0) else { return nil }
         return v >= min ?? -.infinity && v <= max ?? .infinity ? v : nil
+    }
+
+    /// L'état en clair, ou la valeur avec son unité. Les octets, raccourcis, quand la formule n'est pas publiée.
+    public func texte(_ utiles: [UInt8]) -> String {
+        if let etats, let debut, let octets, let n = Profil.convertir(utiles, debut: debut, octets: octets, signe: false, diviseur: 1, decalage: 0) {
+            return etats[String(Int(n))] ?? "Code \(Int(n))"
+        }
+        if let v = valeur(utiles) { return [Textes.nombre(v, max: abs(v) < 10 ? 2 : 1), unite].compactMap { $0 }.joined(separator: " ") }
+        let h = utiles.map { String(format: "%02X", $0) }.joined()
+        return h.count <= 12 ? h : "\(h.prefix(8))…"
     }
 
     private struct Fichier: Codable { var version: Int; var source: String; var codes: [Code] }

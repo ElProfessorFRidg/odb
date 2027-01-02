@@ -24,9 +24,6 @@ final class Liaison {
     private(set) var releves: [ReleveComplet.Fiche] = []
     /// Le dernier n'a rien pu lire.
     private(set) var copieVide = false
-    /// Un relevé complet par trajet, sans rien toucher.
-    var copieEnRoulant = false { didSet { try? magasin.base.ecrire("copieEnRoulant", copieEnRoulant) } }
-    private var copieFaite = false
 
     /// Pour le carnet de trajets : la voiture est-elle allumée, et ce que dit la grosse batterie en roulant.
     var surVoiture: (Bool) -> Void = { _ in }
@@ -46,7 +43,6 @@ final class Liaison {
         self.magasin = magasin
         journal = magasin.base.lire("journal") ?? Journal()
         releves = magasin.base.fichesReleves
-        copieEnRoulant = magasin.base.lire("copieEnRoulant") ?? false
         guard !magasin.demo, magasin.options.scenario == nil else {
             vgate = nil
             let connu: BoitierConnu? = magasin.base.lire("boitier")
@@ -174,7 +170,6 @@ final class Liaison {
 
     /// Sans boîtier, ou s'il ne répond pas, le trajet continue sans lui.
     func suivre(_ oui: Bool) {
-        if oui != enSuivi { copieFaite = false }
         enSuivi = oui
         guard oui, nom != nil, session == nil else { return }
         if let vgate { vgate.attendreMaintenant() } else if magasin.options.scenario != nil { lancer(manuel: false) }
@@ -182,8 +177,9 @@ final class Liaison {
 
     // MARK: Relevés complets
 
+    /// À l'arrêt seulement : plusieurs centaines de questions d'affilée n'ont rien à faire sur une voiture qui roule.
     func copier(_ m: ReleveComplet.Moment) {
-        guard copie == nil, nom != nil else { return }
+        guard copie == nil, nom != nil, !enSuivi, tableau.vitesse()?.valeur ?? 0 < 1 else { return }
         withAnimation(.snappy) { (copie, copieVide) = ((m, 0), false) }
         // Une session ouverte le fera à son prochain tour.
         if session == nil { relever() } else { demande = true }
@@ -199,9 +195,9 @@ final class Liaison {
         try? ReleveComplet.exporter(releves.compactMap { magasin.base.releve($0.id) }, app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
     }
 
-    private func photographier(_ b: some Boitier, _ m: ReleveComplet.Moment, pause: (() async throws -> Void)? = nil) async throws {
+    private func photographier(_ b: some Boitier, _ m: ReleveComplet.Moment) async throws {
         defer { withAnimation(.snappy) { copie = nil } }
-        let r = try await Lecteur().releverTout(b, m, vitesse: m == .enRoulant ? tableau.vitesse()?.valeur : nil, progression: { await self.avancerCopie($0) }, pause: pause)
+        let r = try await Lecteur().releverTout(b, m, progression: { await self.avancerCopie($0) })
         copieVide = r.lues == 0
         guard r.lues > 0 else { return }
         try? magasin.base.garder(r)
@@ -367,16 +363,6 @@ final class Liaison {
         while enSuivi, !enDirect, copie == nil, !Task.isCancelled {
             surEnergie(PointEnergie(date: Date(), try await lecteur.lireDirect(b)))
             lectures += 1
-            // Une fois la voiture lancée, et une seule fois par trajet.
-            if copieEnRoulant, !copieFaite, let v = tableau.vitesse()?.valeur, v > 30 {
-                copieFaite = true
-                copie = (.enRoulant, 0)
-                try await photographier(b, .enRoulant) {
-                    try await lecteur.preparerDirect(b)
-                    self.surEnergie(PointEnergie(date: Date(), try await lecteur.lireDirect(b)))
-                }
-                try await lecteur.preparerDirect(b)
-            }
             if lectures % 8 == 0 {
                 let allumee = try await lecteur12V(b)
                 surVoiture(allumee)

@@ -121,8 +121,18 @@ struct DirectTests {
         #expect(v(.puissancePermise, [0x00, 0x01, 0x4A, 0x00]) == 160)
         #expect(v(.onduleur, [0x05, 0x2B]) == 20.671875)
         #expect(v(.batterie12V, [0x00, 0x1E]) == 15)
+        #expect(v(.stator, [0x0D, 0x00]) == 52 && v(.stator, [0xFF, 0x00]) == -4)
         // Trop court, ou impossible : rien.
         #expect(v(.vitesse, [0x32]) == nil && v(.vitesse, [0xFF, 0xFF]) == nil)
+    }
+
+    @Test func etatsEnClair() {
+        func t(_ id: String, _ o: [UInt8]) -> String { Code.e208.first { $0.id == id }!.texte(o) }
+        #expect(t("VCU D403", [1]) == "Appuyé" && t("VCU D4E7", [3]) == "D" && t("VCU D819", [7]) == "Eco")
+        #expect(t("BMS D812", [9]) == "Code 9" && t("BMS D813", [2]) == "Fermés")
+        #expect(t("VCU D497", [0xFF, 0xFF, 0xFC, 0x00]) == "−1 A" && t("VCU D405", [0x01, 0x4C]) == "0,41 V")
+        // L'échelle de cette pression change d'une voiture à l'autre : octets seuls.
+        #expect(t("VCU D8FF", [0x03, 0xCB]) == "03CB")
     }
 
     @Test func codesCoherents() {

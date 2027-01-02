@@ -395,7 +395,7 @@ private struct TuileVive: View {
 /// Toutes sur la même échelle, de la plus froide à la plus chaude.
 private struct Temperatures: View {
     let tableau: TableauDeBord
-    private static let lignes: [Direct] = [.exterieur, .moteur, .onduleur, .eauMoteur, .eauTraction, .eauChauffage, .convertisseur, .batterie12V]
+    private static let lignes: [Direct] = [.exterieur, .moteur, .stator, .rotor, .onduleur, .eauMoteur, .eauTraction, .eauChauffage, .convertisseur, .batterie12V]
     private static let noms: [Direct: String] = [.eauMoteur: "Eau du moteur"]
 
     var body: some View {
