@@ -31,6 +31,7 @@ curl "https://TON-LABO/resultats/ID" -H "Authorization: Bearer $CLE_EDITION"
 | `await ecouter('38D', 2)` | Les octets de cette trame pendant 2 secondes, de `000` à `5FF` |
 | `await ecouterGroupe('380', '7F0', 2)` | Les trames de `380` à `38F`, par identifiant |
 | `await toutEcouter(1.2)` | Tout ce que la voiture diffuse. Seulement à l'arrêt. |
+| `await reecouter(1.2)` | Pareil, mais seulement là où `toutEcouter` a entendu quelque chose : bien plus court |
 | `await demander('Appuie sur le frein')` | `true` après « C'est fait », `false` après « Passer » |
 | `await attendre(1)`, `temps()` | Une pause, les secondes depuis le début |
 | `afficher('…')`, `avancer(0.5)` | Le titre et la barre à l'écran |
@@ -38,4 +39,4 @@ curl "https://TON-LABO/resultats/ID" -H "Authorization: Bearer $CLE_EDITION"
 
 Les six trames qui portent le numéro de série (`492`, `4B2`, `4D2`, `2B6`, `336`, `3B6`) sont refusées, et retirées de toute écoute de groupe.
 
-Le script de départ est `Coeur/Sources/VoltaCoeur/Ressources/tout-capter.js`. Tests du serveur : `node --test labo/`.
+Le script de départ est `Coeur/Sources/VoltaCoeur/Ressources/tout-capter.js`. Tests du serveur : `node --test labo/*.test.mjs`.

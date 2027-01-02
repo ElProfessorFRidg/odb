@@ -82,6 +82,7 @@ final class MoteurJS: @unchecked Sendable {
         let ecouter: @convention(block) (String, Double) -> JSValue? = { [unowned self] i, d in promesse { json(try await hote.ecouter(i, d)) } }
         let groupe: @convention(block) (String, String, Double) -> JSValue? = { [unowned self] f, m, d in promesse { json(try await hote.ecouterGroupe(f, m, d)) } }
         let tout: @convention(block) (Double) -> JSValue? = { [unowned self] d in promesse { json(try await hote.toutEcouter(d) { await ecran.avancer($0) }) } }
+        let encore: @convention(block) (Double) -> JSValue? = { [unowned self] d in promesse { json(try await hote.reecouter(d) { await ecran.avancer($0) }) } }
         let demander: @convention(block) (String) -> JSValue? = { [unowned self] q in promesse { json(await ecran.demander(q)) } }
         let attendre: @convention(block) (Double) -> JSValue? = { [unowned self] s in promesse { try await Task.sleep(for: .seconds(min(max(s, 0), 600))); return nil } }
         let afficher: @convention(block) (String) -> Void = { t in Task { await ecran.afficher(String(t.prefix(80))) } }
@@ -93,7 +94,7 @@ final class MoteurJS: @unchecked Sendable {
             guard poids <= Self.notesMax else { return finir("Résultat trop gros") }
             notes.append(.init(t: (Date().timeIntervalSince(debut) * 100).rounded() / 100, cle: cle, valeur: (try? JSONDecoder().decode(JSONLibre.self, from: Data(t.utf8))) ?? .rien))
         }
-        poser("lire", lire); poser("ecouter", ecouter); poser("ecouterGroupe", groupe); poser("toutEcouter", tout)
+        poser("lire", lire); poser("ecouter", ecouter); poser("ecouterGroupe", groupe); poser("toutEcouter", tout); poser("reecouter", encore)
         poser("demander", demander); poser("attendre", attendre); poser("afficher", afficher); poser("avancer", avancer); poser("temps", temps); poser("noter", noter)
         poser("lecture", hote.lecture.rawValue)
         let codes = json(hote.codes).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
