@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sur un iPhone 15 simulé. `captures` : une image par écran et par état. `tests` : parcours complet, trajets, mise à jour. `boitier` : direct, labo et connexion. `acces` : accessibilité et refus.
-# `apercu` : quelques écrans et trois vidéos, pour juger vite une retouche. `trajets` : seulement les tests des trajets.
+# `mesure` : ce que coûtent les écrans animés. `apercu` : quelques écrans et trois vidéos, pour juger vite une retouche. `trajets` : seulement les tests des trajets.
 set -euo pipefail
 ID=com.elprofessorfridg.volta208
 S=build/captures
@@ -120,7 +120,26 @@ apercu() {
   filmer visite teste test0Visite
 }
 
-case "$PARTIE" in captures) captures; exit 0;; apercu) apercu; exit 0;; esac
+# Ce que coûte un écran : la part de processeur, puis là où le fil principal passe son temps.
+mesurer() { # nom, puis arguments de l'app
+  local nom=$1; shift
+  ATTENTE=13 capture "mesure-$nom" -demo bonne -apparence sombre "$@"
+  local p; p=$(pgrep -x Volta208)
+  echo "MESURE $nom : $(for i in 1 2 3 4 5; do ps -o %cpu= -p "$p"; sleep 1; done | tr '\n' ' ')"
+  sample "$p" 5 -file build/pile.txt > /dev/null 2>&1
+  sed -n '/Call graph/,/Thread_/p' build/pile.txt | head -3
+  grep -m1 -A400 'com.apple.main-thread' build/pile.txt | grep -oE '[0-9]+ [^ ].*in (Volta208|SwiftUI|SwiftUICore|CoreGraphics|RenderBox|QuartzCore|AttributeGraph|libsystem_kernel)[^ ]*' | grep -E 'Volta208|mach_msg|RenderBox' | sort -rn | cut -c1-170 | head -30
+  sed -n '/Sort by top of stack/,/Binary Images/p' build/pile.txt | head -24
+}
+mesures() {
+  xcrun simctl install "$T" "$APP"
+  ATTENTE=13 capture prechauffage -demo bonne; rm "$S/prechauffage.png"
+  mesurer accueil
+  mesurer direct -ecran direct
+  mesurer trajet -ecran trajet
+}
+
+case "$PARTIE" in mesure) S=$S/apercu; mkdir -p "$S"; mesures; exit 0;; captures) captures; exit 0;; apercu) apercu; exit 0;; esac
 ECHEC=0
 if [ "$PARTIE" = boitier ]; then for N in test7TableauDeBord test8Labo test9Boitier test10Bluetooth; do teste $N || ECHEC=1; done; exit $ECHEC; fi
 if [ "$PARTIE" = acces ]; then
