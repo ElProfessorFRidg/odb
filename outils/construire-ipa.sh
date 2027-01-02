@@ -2,15 +2,15 @@
 # Compile une seule fois pour l'iPhone, sans signature, puis emballe l'IPA.
 # infos.json est lu dans l'IPA finale : la source AltStore n'utilise que lui.
 set -euo pipefail
-VERSION=$(cat VERSION)
-if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
-  VERSION=${GITHUB_REF_NAME#v}
-  VERSION=${VERSION%%-*}
-fi
+VERSION=${TAG:-$(cat VERSION)}
+VERSION=${VERSION#v}
+VERSION=${VERSION%%-*}
+# Année, jour de l'année, heure et minute : le numéro de build augmente toujours, quel que soit le workflow.
+BUILD=$(date -u +%y%j%H%M)
 mkdir -p build
 xcodebuild build -project Volta208.xcodeproj -scheme Volta208 -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath build/dd ARCHS=arm64 \
-  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${NUMERO_BUILD:-1}" \
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
   CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > build/xcodebuild.log 2>&1 || {
     grep -nE "error:|fatal" build/xcodebuild.log | sort -u | head -60
     tail -20 build/xcodebuild.log
