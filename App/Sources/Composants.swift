@@ -189,7 +189,7 @@ struct Pastilles<T: Hashable>: View {
                 ScrollView(.horizontal, showsIndicators: false) { rangee(large: false) }
             } else { rangee(large: true) }
         }
-        .padding(F.xxs)
+        .padding(.horizontal, F.xxs)
         .surface(Capsule())
         .clipShape(.capsule)
         .sensoryFeedback(.selection, trigger: valeur)
@@ -210,7 +210,9 @@ struct Pastilles<T: Hashable>: View {
                         .frame(maxWidth: large ? .infinity : nil, minHeight: 45)
                         .foregroundStyle(Color(actif ? Palette.surMarque : Palette.texteDoux))
                         .background { if actif { Capsule().fill(Color(Palette.marqueVive)).matchedGeometryEffect(id: "pastille", in: pastille) } }
-                        .contentShape(.capsule)
+                        // Toute la hauteur de la barre se touche.
+                        .padding(.vertical, F.xxs)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(c.nom == "Temp." ? "Température" : c.nom)
@@ -266,11 +268,19 @@ struct Vide: View {
 struct Tuile<Dessin: View>: View {
     let nom: String
     let valeur: String
+    /// Seulement quand la valeur est plus vieille que le reste de l'écran.
+    var age: String?
     @ViewBuilder let dessin: Dessin
 
     var body: some View {
         VStack(alignment: .leading, spacing: F.xs) {
-            dessin.frame(height: F.l)
+            HStack(spacing: F.xxs) {
+                dessin.frame(height: F.l)
+                if let age {
+                    Spacer(minLength: 0)
+                    Text(age).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Valeur(texte: valeur).foregroundStyle(Color(Palette.texte))
                 Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
@@ -280,13 +290,13 @@ struct Tuile<Dessin: View>: View {
         .carte(F.s, rayon: F.m)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(nom)
-        .accessibilityValue(valeur)
+        .accessibilityValue(age.map { "\(valeur), \($0.hasPrefix("à") ? "" : "il y a ")\($0)" } ?? valeur)
     }
 }
 
 extension Tuile where Dessin == IconeTuile {
-    init(_ g: Grandeur, _ valeur: String?) { self.init(nom: g == .tension12VVoiture ? "12 V" : Textes.nom(g), valeur: valeur ?? "–") { IconeTuile(nom: g.icone) } }
-    init(nom: String, valeur: String, icone: String) { self.init(nom: nom, valeur: valeur) { IconeTuile(nom: icone) } }
+    init(_ g: Grandeur, _ valeur: String?, age: String? = nil) { self.init(nom: g == .tension12VVoiture ? "12 V" : Textes.nom(g), valeur: valeur ?? "–", age: age) { IconeTuile(nom: g.icone) } }
+    init(nom: String, valeur: String, icone: String, age: String? = nil) { self.init(nom: nom, valeur: valeur, age: age) { IconeTuile(nom: icone) } }
 }
 
 struct IconeTuile: View {
@@ -400,9 +410,8 @@ struct Reglage: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .frame(minHeight: F.xl)
-            HStack(spacing: F.xxs) { bouton("minus", -1); bouton("plus", 1) }
+            HStack(spacing: 0) { bouton("minus", -1); bouton("plus", 1) }.padding(.trailing, -F.xxs)
         }
-        .padding(.vertical, F.xxs)
         .sensoryFeedback(.selection, trigger: valeur)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(nom)
@@ -416,6 +425,8 @@ struct Reglage: View {
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 45, height: 45)
                 .background { Circle().fill(Color(Palette.relief)).overlay { Circle().strokeBorder(Color(Palette.lisere)) } }
+                .padding(F.xxs)
+                .contentShape(.rect)
         }
         .buttonStyle(Pression())
     }

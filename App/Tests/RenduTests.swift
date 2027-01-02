@@ -33,7 +33,7 @@ final class RenduTests: XCTestCase {
             try dessiner("activite-\(nom)", 361, 110, ActiviteVue(etat: etat, valeurs: valeurs, perimee: perimee).frame(maxHeight: .infinity).background(fond))
             try dessiner("activite-\(nom)-petite", 180, 116, ActiviteVue(etat: etat, valeurs: valeurs, petite: true, perimee: perimee).frame(maxHeight: .infinity).background(fond))
         }
-        let r = Resume(charge: 72, mot12V: "Bonne")
+        let r = Resume(charge: 72, dateCharge: Date(), mot12V: "Bonne")
         var enCours = r
         enCours.trajetEnCours = true
         try dessiner("widget", 158, 158, WidgetVue(resume: r).padding(16).background(WidgetVue.orange))

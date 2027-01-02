@@ -1,6 +1,6 @@
 import Foundation
 
-/// Cache le départ et l'arrivée. Le centre de la zone est celui d'une case fixe de la Terre, pas le vrai lieu :
+/// Cache le départ et l'arrivée, et les longs arrêts d'un trajet réuni. Le centre de la zone est celui d'une case fixe de la Terre, pas le vrai lieu :
 /// même avec cent trajets, on ne retrouve que la case.
 public enum Masque {
     /// En degrés : 440 m du nord au sud, moins d'est en ouest.
@@ -12,10 +12,14 @@ public enum Masque {
         Position((floor(p.latitude / case_) + 0.5) * case_, (floor(p.longitude / case_) + 0.5) * case_)
     }
 
-    /// Retire tous les points des deux zones, même quand la route y repasse. Chaque retrait laisse un trou visible.
+    /// Au-delà, le trou entre deux points est un vrai arrêt, pas un tunnel : deux trajets ont été réunis.
+    static let pause: TimeInterval = 300
+
+    /// Retire tous les points de ces zones, même quand la route y repasse. Chaque retrait laisse un trou visible.
     public static func appliquer(_ points: [PointGPS]) -> [PointGPS] {
         guard let a = points.first?.position, let b = points.last?.position else { return [] }
-        let zones = [centre(a), centre(b)]
+        let arrets = zip(points, points.dropFirst()).filter { $1.date.timeIntervalSince($0.date) > pause }.flatMap { [$0.position, $1.position] }
+        let zones = ([a, b] + arrets).map(centre)
         var trou = false
         return points.compactMap { p in
             if zones.contains(where: { $0.distance(p.position) < rayon }) { trou = true; return nil }

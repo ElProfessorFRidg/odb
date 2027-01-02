@@ -75,7 +75,7 @@ private struct RapportVue: View {
             if magasin.demo { Text("Données de démonstration").font(.headline).foregroundStyle(c(Affichage12V.urgent.encre)) }
 
             bloc("Batterie 12 V", [
-                ("État", a.mot), ("Au repos", b.derniereAuRepos.map { Textes.volts($0.valeur) } ?? "–"),
+                ("État", a.mot), (date("Au repos", b.derniereAuRepos), b.derniereAuRepos.map { Textes.volts($0.valeur) } ?? "–"),
                 ("Charge", b.derniereAuRepos.map { "≈ \(Textes.nombre(Batterie12V.chargeEstimee($0.valeur), max: 0)) %" } ?? "–"),
                 ("30 jours", { if case .mesuree(let v) = b.tendance { return abs(v) < 0.05 ? "Stable" : Textes.nombre(v, min: 1, max: 2) + " V" } else { return "–" } }()),
                 ("Posée le", magasin.carnet.pose?.formatted(.dateTime.day().month().year()) ?? "–"),
@@ -84,10 +84,10 @@ private struct RapportVue: View {
                    "Tension au repos, 90 jours (V)", trou: 2 * 86400, repere: magasin.seuils.faible, nom: "Faible")
 
             bloc("Grosse batterie", [
-                ("Santé", magasin.sante.map { Textes.valeur($0, .sante) } ?? "–"), ("Perte / 10 000 km", g.perte(magasin.mesures).map { Textes.nombre($0) + " pts" } ?? "–"),
+                (date("Santé", magasin.derniere(.sante)), magasin.sante.map { Textes.valeur($0, .sante) } ?? "–"), ("Perte / 10 000 km", g.perte(magasin.mesures).map { Textes.nombre($0) + " pts" } ?? "–"),
                 ("Écart cellules", g.ecartCellules(magasin.mesures).map { "\(Textes.nombre($0.ecart, max: 0)) mV" } ?? "–"),
-                ("Charge", magasin.derniere(.charge).map { Textes.valeur($0.valeur, .charge) } ?? "–"),
-                ("Kilométrage", magasin.derniere(.kilometrage).map { Textes.valeur($0.valeur, .kilometrage) } ?? "–"),
+                (date("Charge", magasin.derniere(.charge)), magasin.derniere(.charge).map { Textes.valeur($0.valeur, .charge) } ?? "–"),
+                (date("Kilométrage", magasin.derniere(.kilometrage)), magasin.derniere(.kilometrage).map { Textes.valeur($0.valeur, .kilometrage) } ?? "–"),
             ])
             graphe(magasin.mesures.filter { $0.grandeur == .sante }.map { (date: $0.date, valeur: $0.valeur) }, "Santé calculée par la voiture (%)", trou: 30 * 86400,
                    repere: magasin.seuils.garantieSante, nom: "Garantie")
@@ -100,6 +100,11 @@ private struct RapportVue: View {
         .foregroundStyle(c(Palette.texte))
         .padding(F.l)
         .background(.white)
+    }
+
+    /// Le jour de la mesure, si ce n'est pas celui du rapport.
+    private func date(_ nom: String, _ m: Mesure?) -> String {
+        m.flatMap { Calendar.current.isDateInToday($0.date) ? nil : "\(nom), \($0.date.formatted(.dateTime.day().month(.abbreviated)))" } ?? nom
     }
 
     private func bloc(_ titre: String, _ v: [(String, String)]) -> some View {

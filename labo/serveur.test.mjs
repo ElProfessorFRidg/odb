@@ -52,6 +52,15 @@ test('un résultat déposé deux fois n’est gardé qu’une fois', async () =>
   assert.equal((await aller('GET', '/resultats/' + id, edition))[0], 404);
 });
 
+test('un identifiant en majuscules, comme ceux de l’iPhone, se relit et s’efface', async () => {
+  const id = randomUUID().toUpperCase();
+  assert.equal((await aller('POST', '/resultats', app, JSON.stringify({ id, notes: [2] })))[0], 201);
+  const [, l] = await aller('GET', '/resultats', edition);
+  assert.deepEqual((await aller('GET', '/resultats/' + l[0].id, edition))[1].notes, [2]);
+  assert.equal((await aller('DELETE', '/resultats/' + id, edition))[0], 200);
+  assert.equal((await aller('GET', '/resultats/' + id.toLowerCase(), edition))[0], 404);
+});
+
 test('refuse l’illisible, le trop gros et les chemins tordus', async () => {
   assert.equal((await aller('POST', '/resultats', app, '{'))[0], 400);
   assert.equal((await aller('POST', '/resultats', app, '{"id":"../../script"}'))[0], 400);

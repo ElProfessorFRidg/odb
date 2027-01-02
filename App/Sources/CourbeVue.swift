@@ -149,7 +149,7 @@ struct CourbeVue: View {
     private var resume: String {
         let v = mesures.map(\.valeur)
         guard let a = v.min(), let b = v.max(), let d = mesures.last else { return "Courbe vide" }
-        return "\(Textes.nom(grandeur)), \(mesures.count) mesures, de \(Textes.valeur(a, grandeur)) à \(Textes.valeur(b, grandeur)), dernière \(Textes.valeur(d.valeur, grandeur)) \(Textes.age(d.date, long: true))"
+        return "\(Textes.nom(grandeur)), \(Textes.compte(mesures.count, "mesure")), de \(Textes.valeur(a, grandeur)) à \(Textes.valeur(b, grandeur)), dernière \(Textes.valeur(d.valeur, grandeur)) \(Textes.age(d.date, long: true))"
     }
 }
 

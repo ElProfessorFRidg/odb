@@ -127,7 +127,7 @@ teste RenduTests/testRendus || ECHEC=1
 teste RenduTests/testValeursSansBoitier || ECHEC=1
 [ "$PARTIE" = trajets ] || teste test1Parcours || ECHEC=1
 teste test4Trajet || ECHEC=1
-if [ "$PARTIE" != trajets ]; then for N in test7TableauDeBord test8Labo test9Boitier; do teste $N || ECHEC=1; done; fi
+if [ "$PARTIE" != trajets ]; then for N in test7TableauDeBord test8Labo test9Boitier test10Bluetooth; do teste $N || ECHEC=1; done; fi
 # L'iPhone redémarre : rien ne doit se perdre.
 xcrun simctl shutdown "$T" && xcrun simctl bootstatus "$T" -b > /dev/null
 etape "redémarré"
@@ -138,4 +138,7 @@ teste test2MiseAJour || ECHEC=1
 teste test6CarnetMisAJour || ECHEC=1
 teste test5Refus || ECHEC=1
 teste test3Accessibilite || ECHEC=1
+# Réinstallée, l'app redemande l'accord pour les notifications.
+xcrun simctl uninstall "$T" $ID
+teste test11NotificationsRefusees || ECHEC=1
 exit $ECHEC

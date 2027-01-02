@@ -76,6 +76,9 @@ public enum Textes {
         return t(m / 1440, "jours", "jour")
     }
 
+    /// « 1 mesure », « 12 mesures ».
+    public static func compte(_ n: Int, _ mot: String, _ pluriel: String? = nil) -> String { "\(n)\u{00A0}\(n > 1 ? pluriel ?? mot + "s" : mot)" }
+
     // MARK: Trajets
 
     /// « 850 m », « 12,4 km », « 143 km ».

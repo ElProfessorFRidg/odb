@@ -22,8 +22,8 @@ public struct Bilan12V: Sendable {
 
     public init() {}
 
-    /// La voiture recharge la 12 V en ce moment : l'app affiche « En charge », sans statut de santé.
-    public var enCharge: Bool { etatDerniere == .enCharge }
+    /// La voiture recharge la 12 V en ce moment : l'app affiche « En charge », sans statut de santé. Sans nouvelle depuis 20 minutes, rien ne le dit plus.
+    public var enCharge = false
 }
 
 public enum Tendance: Equatable, Sendable {
@@ -126,6 +126,7 @@ public struct Batterie12V: Sendable {
         b.tendance = tendance(repos, a: maintenant)
         b.derniere = triees.last
         b.etatDerniere = triees.last.map { etat($0, dans: triees) }
+        b.enCharge = b.etatDerniere == .enCharge && maintenant.timeIntervalSince(triees.last!.date) < seuils.trouMax
         b.derniereAuRepos = repos.last
 
         // Le statut dépend du précédent (retour après 3 bonnes mesures) : on rejoue les mesures dans l'ordre.

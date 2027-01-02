@@ -18,7 +18,7 @@ struct AccueilVue: View {
             ScrollView {
                 VStack(spacing: F.s) {
                     if let e = magasin.erreurBase { ErreurBaseVue(detail: e) }
-                    Consigne(boitiers: $boitiers)
+                    Consigne { boitiers = true }
                     if suivi.bloque { AccesPosition() }
                     if let t = suivi.enCours { CarteEnRoute(trajet: t).transition(.scale(scale: 0.9).combined(with: .opacity)) }
                     if let t = aConfirmer { QuestionTrajet(trajet: t).carte(F.s).transition(.scale(scale: 0.9).combined(with: .opacity)) }
@@ -38,6 +38,7 @@ struct AccueilVue: View {
                 .padding(.horizontal, F.s)
                 .padding(.top, F.xxs)
                 .animation(.snappy, value: liaison.etat)
+                .animation(.snappy, value: liaison.blocage)
                 .animation(.snappy, value: magasin.alertes.first?.id)
                 .animation(.snappy, value: suivi.enCours?.id)
             }
@@ -68,7 +69,7 @@ struct AccueilVue: View {
     private var aConfirmer: Trajet? { suivi.enCours == nil ? suivi.trajets.first.flatMap { $0.verdict == .aConfirmer ? $0 : nil } : nil }
 
     /// Une consigne ou une question resserre la carte de la voiture : tout reste visible sans défiler.
-    private var bande: Bool { magasin.aConfirmer != nil || suivi.enCours != nil || aConfirmer != nil || suivi.bloque || liaison.reprend || liaison.etat.bloque || liaison.etat == .aucun }
+    private var bande: Bool { magasin.aConfirmer != nil || suivi.enCours != nil || aConfirmer != nil || suivi.bloque || liaison.reprend || liaison.blocage != nil }
 
     private var entete: some View {
         Entete(titre: "e-208") {
@@ -80,60 +81,6 @@ struct AccueilVue: View {
                 BoutonRond(icone: "arrow.clockwise", nom: "Faire un relevé", plein: true, occupe: liaison.occupe, progression: liaison.part, action: liaison.relever)
             }
         }
-    }
-}
-
-/// Ce qui bloque, et le seul geste qui débloque. Rien quand tout va bien.
-private struct Consigne: View {
-    @Environment(Liaison.self) private var liaison
-    @Environment(\.openURL) private var ouvrir
-    @Binding var boitiers: Bool
-
-    var body: some View {
-        if liaison.reprend { reprise.transition(.opacity) } else { geste.transition(.opacity) }
-    }
-
-    /// Un nouvel essai garde la même place, et montre où il en est.
-    private var reprise: some View {
-        VStack(alignment: .leading, spacing: F.s) {
-            StatutBoitier().font(.body.weight(.semibold))
-            Avancee(part: liaison.part)
-        }
-        .padding(.horizontal, F.xxs)
-        .frame(maxWidth: .infinity, minHeight: F.xl, alignment: .leading)
-        .carte(F.s, rayon: F.l)
-    }
-
-    @ViewBuilder private var geste: some View {
-        switch liaison.etat {
-        case .aucun: Button { boitiers = true } label: { Label("Connecter mon boîtier", systemImage: "powerplug.fill") }.buttonStyle(BoutonPlein())
-        case .endormi: bande("powerplug.fill", "Rebranche le boîtier", "Réessayer", liaison.relever)
-        case .voitureMuette: bande("key.fill", "Mets le contact", "Réessayer", liaison.relever)
-        case .bluetoothCoupe: bande("antenna.radiowaves.left.and.right.slash", "Active le Bluetooth", nil, {})
-        case .autorisationRefusee:
-            bande("lock.fill", "Bluetooth refusé", "Autoriser") { if let u = URL(string: UIApplication.openSettingsURLString) { ouvrir(u) } }
-        case .recherche, .connexion, .connecte, .attente, .lecture, .horsDePortee: EmptyView()
-        }
-    }
-
-    private func bande(_ icone: String, _ texte: String, _ bouton: String?, _ action: @escaping () -> Void) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: F.xs) {
-                consigne(icone, texte)
-                Spacer(minLength: 0)
-                if let bouton { Button(bouton, action: action).buttonStyle(BoutonPlein(court: true)) }
-            }
-            VStack(alignment: .leading, spacing: F.s) { consigne(icone, texte); if let bouton { Button(bouton, action: action).buttonStyle(BoutonPlein()) } }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .carte(F.s, rayon: F.l)
-    }
-
-    private func consigne(_ icone: String, _ texte: String) -> some View {
-        Label { Text(texte).font(.body.weight(.semibold)).foregroundStyle(Color(Palette.texte)) } icon: {
-            Image(systemName: icone).foregroundStyle(Color(Palette.marque)).symbolEffect(.pulse)
-        }
-        .padding(.leading, F.xxs).frame(minHeight: F.xl)
     }
 }
 
@@ -351,6 +298,14 @@ private struct ConfirmationRepos: View {
 
 // MARK: Grosse batterie
 
+extension Magasin {
+    /// L'âge de la 12 V est déjà en haut de l'écran : celui-ci n'apparaît que s'il en diffère.
+    func autreAge(_ m: Mesure?) -> String? {
+        guard let m, let v = bilan.derniereAuRepos ?? bilan.derniere, abs(m.date.timeIntervalSince(v.date)) > 3600 else { return nil }
+        return Textes.age(m.date).replacingOccurrences(of: "il y a ", with: "")
+    }
+}
+
 private struct CartePack: View {
     @Environment(Magasin.self) private var magasin
     @Environment(Liaison.self) private var liaison
@@ -369,10 +324,7 @@ private struct CartePack: View {
                         Valeur(texte: c.map { Textes.nombre($0.valeur, max: 0) + " %" } ?? "–", police: .large(42), unite: .large(F.m)).contentTransition(.numericText())
                             .frame(height: 42)
                         if !taille.isAccessibilitySize { Spacer(minLength: 0) }
-                        // L'âge de la 12 V est déjà au-dessus : celui-ci n'apparaît que s'il en diffère.
-                        if let c, let v = magasin.bilan.derniereAuRepos ?? magasin.bilan.derniere, abs(c.date.timeIntervalSince(v.date)) > 3600 {
-                            Puce(texte: Textes.age(c.date).replacingOccurrences(of: "il y a ", with: ""), icone: "clock", encre: Color(Palette.texteDoux))
-                        }
+                        if let a = magasin.autreAge(c) { Puce(texte: a, icone: "clock", encre: Color(Palette.texteDoux)) }
                         if let e = magasin.derniere(.energie) { Puce(texte: Textes.valeur(e.valeur, .energie), icone: "bolt.fill") }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -402,18 +354,18 @@ private struct TuilesPack: View {
     @Environment(Magasin.self) private var magasin
     @Environment(Liaison.self) private var liaison
 
-    private func lue(_ g: Grandeur) -> Double? { liaison.manquantes.contains(g) ? nil : magasin.derniere(g)?.valeur }
+    private func lue(_ g: Grandeur) -> Mesure? { liaison.manquantes.contains(g) ? nil : magasin.derniere(g) }
 
     var body: some View {
         NavigationLink(value: Destination.detailPack) {
             Grille {
                 let sante = liaison.manquantes.contains(.sante) ? nil : magasin.sante
-                Tuile(nom: "Santé", valeur: sante.map { Textes.valeur($0, .sante) } ?? "–") {
+                Tuile(nom: "Santé", valeur: sante.map { Textes.valeur($0, .sante) } ?? "–", age: magasin.autreAge(lue(.sante))) {
                     Anneau(part: (sante ?? 0) / 100, epaisseur: F.xxs) { Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color(Palette.marque)) }.frame(width: F.l)
                 }
-                Tuile(.temperature, lue(.temperature).map { Textes.valeur($0, .temperature) })
+                Tuile(.temperature, lue(.temperature).map { Textes.valeur($0.valeur, .temperature) }, age: magasin.autreAge(lue(.temperature)))
                 let e = GrosseBatterie(seuils: magasin.seuils).ecartCellules(magasin.mesures)?.ecart
-                Tuile(nom: "Écart cellules", valeur: e.map { "\(Textes.nombre($0, max: 0)) mV" } ?? "–", icone: Grandeur.celluleMin.icone)
+                Tuile(nom: "Écart cellules", valeur: e.map { "\(Textes.nombre($0, max: 0)) mV" } ?? "–", icone: Grandeur.celluleMin.icone, age: e == nil ? nil : magasin.autreAge(magasin.derniere(.celluleMin)))
             }
             .contentTransition(.numericText())
         }

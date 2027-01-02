@@ -1,6 +1,6 @@
 // Tout capter, moment par moment. Entre deux moments, une seule chose change dans la voiture.
 const moments = [
-  ['depart', 'Prête, à l’arrêt'],
+  ['depart', 'Prête, à l’arrêt. Compte 12 minutes.'],
   ['frein', 'Appuie sur le frein'],
   ['frein-fort', 'Appuie fort sur le frein'],
   ['arriere', 'Frein appuyé, passe en R'],
@@ -12,7 +12,8 @@ const moments = [
 for (const [cle, consigne] of moments) {
   if (!(await demander(consigne))) continue;
   afficher('Écoute');
-  const trames = await toutEcouter(1.2);
+  // La première fois, toute la prise. Ensuite, seulement là où quelque chose circule. Certaines trames ne passent qu'une fois par seconde.
+  const trames = await reecouter(1.2);
   noter(cle + ' trames', trames);
   const lus = {};
   for (const [i, c] of codes.entries()) {

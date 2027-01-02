@@ -37,10 +37,7 @@ final class ParcoursTests: XCTestCase {
         // Aucune donnée, puis recherche et choix du boîtier.
         XCTAssertTrue(accueil12V(app, "aucune mesure").waitForExistence(timeout: attente))
         photo("parcours-1-vide")
-        app.buttons["Connecter mon boîtier"].tap()
-        let boitier = app.buttons.matching(NSPredicate(format: "label CONTAINS 'IOS-Vlink'")).firstMatch
-        XCTAssertTrue(boitier.waitForExistence(timeout: attente))
-        boitier.tap()
+        relier(app, "traction")
 
         // Le relevé part seul. iOS demande alors l'accord pour les notifications : sa fenêtre couvre tout jusqu'à la réponse.
         let accord = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Autoriser"]
@@ -101,6 +98,29 @@ final class ParcoursTests: XCTestCase {
         // Fermée puis rouverte, l'app retrouve tout.
         app.terminate()
         verifierDonnees(lancer("-scenario", "batterieFaible"))
+    }
+
+    /// Choisit le boîtier, puis comment lire la voiture. Avant ce choix, elle n'est pas interrogée.
+    @MainActor private func relier(_ app: XCUIApplication, _ mode: String) {
+        let connecter = app.buttons["Connecter mon boîtier"]
+        XCTAssertTrue(connecter.waitForExistence(timeout: attente))
+        connecter.tap()
+        let b = app.buttons.matching(NSPredicate(format: "label CONTAINS 'IOS-Vlink'")).firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: attente))
+        b.tap()
+        let m = app.buttons["mode \(mode)"]
+        XCTAssertTrue(m.waitForExistence(timeout: attente), "Le mode de lecture n'est pas demandé")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Grosse batterie, charge'")).firstMatch.exists, "La voiture a été lue avant le choix")
+        photo("boitier-choix-\(mode)")
+        m.tap()
+        XCTAssertTrue(m.waitForNonExistence(timeout: attente))
+    }
+
+    @MainActor private func lireStatut(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "statut").firstMatch }
+
+    @MainActor private func attendre(_ e: XCUIElement, _ etat: String, _ ou: String) {
+        let attendu = expectation(for: NSPredicate(format: "label == %@", etat), evaluatedWith: e)
+        XCTAssertTrue(XCTWaiter().wait(for: [attendu], timeout: attente) == .completed, "\(ou) : « \(e.label) » au lieu de « \(etat) »")
     }
 
     /// Lancé après l'installation d'une version plus récente.
@@ -358,10 +378,9 @@ final class ParcoursTests: XCTestCase {
 
     /// Le boîtier dit la même chose partout, et ouvrir sa page ne change rien.
     @MainActor func test9Boitier() throws {
-        func verifier(_ app: XCUIApplication, _ etat: String, _ nom: String) {
-            let statut = app.descendants(matching: .any).matching(identifier: "statut").firstMatch
-            let attendu = expectation(for: NSPredicate(format: "label == %@", etat), evaluatedWith: statut)
-            XCTAssertTrue(XCTWaiter().wait(for: [attendu], timeout: attente) == .completed, "Accueil : « \(statut.label) » au lieu de « \(etat) »")
+        func verifier(_ app: XCUIApplication, _ etat: String, _ nom: String, recherche: Bool = true) {
+            let statut = lireStatut(app)
+            attendre(statut, etat, "Accueil")
             photo("boitier-\(nom)-1-accueil")
             app.buttons["Réglages"].tap()
             let ligne = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'IOS-Vlink'")).firstMatch
@@ -372,37 +391,97 @@ final class ParcoursTests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'statut' AND label == %@", etat)).firstMatch.exists, "La page du boîtier ne dit pas « \(etat) »")
             sleep(1)
             photo("boitier-\(nom)-2-page")
-            // Chercher un autre boîtier, puis renoncer.
+            // Chercher un autre boîtier, puis renoncer. Hors de portée, la recherche ne trouve rien.
             app.buttons["Changer de boîtier"].tap()
-            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'IOS-Vlink'")).firstMatch.waitForExistence(timeout: attente))
+            let trouve = app.buttons.matching(NSPredicate(format: "label CONTAINS 'IOS-Vlink' AND NOT (label CONTAINS %@)", etat)).firstMatch
+            XCTAssertEqual(trouve.waitForExistence(timeout: recherche ? attente : 3), recherche)
             app.buttons["Fermer"].tap()
             XCTAssertTrue(ligne.waitForExistence(timeout: attente))
             XCTAssertTrue(ligne.label.contains(etat), "Réglages, après la recherche : « \(ligne.label) »")
             app.buttons["Accueil"].tap()
             XCTAssertEqual(statut.label, etat)
         }
-        func relier(_ app: XCUIApplication) {
-            app.buttons["Connecter mon boîtier"].tap()
-            let b = app.buttons.matching(NSPredicate(format: "label CONTAINS 'IOS-Vlink'")).firstMatch
-            XCTAssertTrue(b.waitForExistence(timeout: attente))
-            b.tap()
+        func accorder() {
             let accord = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Autoriser"]
             if accord.waitForExistence(timeout: 8) { accord.tap() }
         }
+        // Voiture éteinte : une fois lu, le boîtier est libéré.
         let normal = lancer(base: "boitier", "-scenario", "normal")
-        relier(normal)
-        verifier(normal, "Connecté", "relie")
+        relier(normal, "traction")
+        accorder()
+        XCTAssertTrue(normal.buttons.matching(NSPredicate(format: "label CONTAINS 'Grosse batterie, charge'")).firstMatch.waitForExistence(timeout: attente))
+        verifier(normal, "En veille", "relie")
         normal.terminate()
+
+        // Le même boîtier, resté dans la voiture. Un essai demandé dit quoi faire.
+        let absent = lancer(base: "boitier", "-scenario", "normal", "-panne", "absent")
+        verifier(absent, "Hors de portée", "absent", recherche: false)
+        absent.buttons["Faire un relevé"].tap()
+        XCTAssertTrue(absent.staticTexts["Approche-toi, ou rebranche le boîtier"].waitForExistence(timeout: attente))
+        XCTAssertTrue(absent.buttons["Réessayer"].exists)
+        photo("boitier-absent-3-consigne")
+        absent.terminate()
+
+        // Relié, mais muet.
+        let fige = lancer(base: "boitier", "-scenario", "normal", "-panne", "muet")
+        XCTAssertTrue(fige.staticTexts["Rebranche le boîtier"].waitForExistence(timeout: attente))
+        verifier(fige, "Ne répond pas", "fige")
+        fige.terminate()
+
+        // En conduite, le lien reste ouvert.
+        let roule = lancer(base: "boitier", "-scenario", "conduite")
+        verifier(roule, "Connecté", "roule")
+        roule.terminate()
 
         // Voiture endormie : la consigne reste en place pendant le nouvel essai.
         let muette = lancer(base: "muette", "-scenario", "sansReponse")
-        relier(muette)
+        relier(muette, "traction")
+        accorder()
         verifier(muette, "Voiture endormie", "muette")
         muette.buttons["Réessayer"].tap()
         photo("boitier-muette-3-reprise")
-        sleep(5)
-        XCTAssertTrue(muette.staticTexts["Mets le contact"].exists, "Le nouvel essai ne finit pas")
-        XCTAssertEqual(muette.descendants(matching: .any).matching(identifier: "statut").firstMatch.label, "Voiture endormie")
+        sleep(1)
+        XCTAssertTrue(muette.staticTexts["Mets le contact"].waitForExistence(timeout: attente), "Le nouvel essai ne finit pas")
+        attendre(lireStatut(muette), "Voiture endormie", "Après le nouvel essai")
+    }
+
+    /// Sans Bluetooth, l'app dit quoi faire, la même chose partout, et le reste marche.
+    @MainActor func test10Bluetooth() throws {
+        for (radio, etat, geste) in [("eteinte", "Bluetooth coupé", "Active le Bluetooth"), ("refusee", "Bluetooth refusé", "Bluetooth refusé")] {
+            let app = lancer(base: "radio-\(radio)", "-scenario", "normal", "-radio", radio)
+            // Rien n'est demandé à iOS avant ce bouton.
+            XCTAssertTrue(app.buttons["Connecter mon boîtier"].waitForExistence(timeout: attente))
+            app.buttons["Connecter mon boîtier"].tap()
+            XCTAssertTrue(app.staticTexts[geste].waitForExistence(timeout: attente))
+            XCTAssertEqual(app.buttons["Autoriser"].exists, radio == "refusee")
+            photo("bluetooth-\(radio)-1-recherche")
+            app.buttons["Fermer"].tap()
+            attendre(lireStatut(app), etat, "Accueil")
+            XCTAssertTrue(app.staticTexts[geste].waitForExistence(timeout: attente))
+            photo("bluetooth-\(radio)-2-accueil")
+            app.buttons["Saisir une tension"].tap()
+            let champ = app.textFields["tension"]
+            XCTAssertTrue(champ.waitForExistence(timeout: attente))
+            champ.tap()
+            champ.typeText("12,6")
+            app.buttons["Éteinte depuis 2 h"].tap()
+            app.buttons["Enregistrer"].tap()
+            XCTAssertTrue(accueil12V(app, "12,6 volts").waitForExistence(timeout: attente))
+            app.terminate()
+        }
+    }
+
+    /// Notifications refusées : les relevés continuent, et les réglages le disent. Lancé sur une app fraîchement installée.
+    @MainActor func test11NotificationsRefusees() throws {
+        let app = lancer(base: "notifications", "-scenario", "batterieFaible")
+        relier(app, "ecoute")
+        repondre("Ne pas autoriser")
+        XCTAssertTrue(accueil12V(app, "12,1 volts").waitForExistence(timeout: attente))
+        app.buttons["Oui"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["alerte"].waitForExistence(timeout: attente))
+        app.buttons["Réglages"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notifications refusées'")).firstMatch.waitForExistence(timeout: attente))
+        photo("notifications-refusees")
     }
 
     /// Le labo : le vrai moteur de scripts, sur la voiture simulée.

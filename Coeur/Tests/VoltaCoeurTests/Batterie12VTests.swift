@@ -26,6 +26,8 @@ struct Batterie12VTests {
     @Test("Cas 1 : 14,4 V voiture allumée") func cas1() {
         let m = [v12(14.4, 0, .allumee)]
         #expect(bilan(m).enCharge)
+        // Le lendemain, personne ne sait si elle charge encore.
+        #expect(bilan(m, a: 600).enCharge && !bilan(m, a: 1300).enCharge && !bilan(m, a: J).enCharge)
         #expect(bilan(m).statut == nil)
         #expect(alerte(m) == nil)
     }

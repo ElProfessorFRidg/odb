@@ -1,26 +1,9 @@
 import CoreBluetooth
 import VoltaCoeur
 
-/// Un boîtier vu pendant la recherche.
-struct BoitierTrouve: Identifiable, Equatable {
-    let id: UUID
-    let nom: String
-    var signal: Int
-}
-
-/// Ce que l'app retient du boîtier choisi.
-struct BoitierConnu: Codable, Equatable {
-    var id: UUID
-    var nom: String
-    /// Le service et les caractéristiques qui ont répondu la dernière fois, essayés en premier.
-    var ecriture, lecture: String?
-}
-
 /// Le Vgate iCar Pro, et les boîtiers ELM327 Bluetooth LE qui lui ressemblent.
 @MainActor
-final class Vgate: NSObject, Boitier {
-    enum Radio { case prete, eteinte, refusee, inconnue }
-
+final class Vgate: NSObject, LienBoitier {
     nonisolated let source = Source.vgate
     /// Relevé chez des utilisateurs de ce type de boîtier. Essayé en premier, jamais supposé juste.
     private static let serviceConnu = CBUUID(string: "E7810A71-73AE-499D-8C15-FAA9AEF0C3F2")
@@ -30,11 +13,9 @@ final class Vgate: NSObject, Boitier {
     private static let restauration = "volta208.central"
     private static let nomsConnus = ["vlink", "vgate", "obd", "icar", "elm", "v-link"]
 
-    var surRadio: (Radio) -> Void = { _ in }
+    var surRadio: (RadioBoitier) -> Void = { _ in }
     var surTrouve: (BoitierTrouve) -> Void = { _ in }
-    /// Le lien est établi : un relevé peut commencer.
     var surConnexion: () -> Void = {}
-    /// `true` quand l'app a libéré le boîtier elle-même.
     var surDeconnexion: (Bool) -> Void = { _ in }
     var noter: (String) -> Void = { _ in }
 
@@ -54,7 +35,7 @@ final class Vgate: NSObject, Boitier {
     /// La trame guettée pendant une écoute.
     private var attendue: Trame?
 
-    var radio: Radio {
+    var radio: RadioBoitier {
         switch central?.state {
         case .poweredOn: .prete
         case .poweredOff: .eteinte
@@ -93,7 +74,7 @@ final class Vgate: NSObject, Boitier {
 
     func oublier() {
         if let appareil { central?.cancelPeripheralConnection(appareil) }
-        (appareil, aRestaurer, connu, ecriture, lecture) = (nil, nil, nil, nil, nil)
+        (appareil, aRestaurer, connu, ecriture, lecture, reprise) = (nil, nil, nil, nil, nil, nil)
         echouer(.deconnecte)
     }
 
@@ -111,18 +92,18 @@ final class Vgate: NSObject, Boitier {
 
     /// Remplace une connexion différée par une connexion immédiate.
     func attendreMaintenant() {
-        reprise = nil
+        // Il se libère : il sera rappelé dès que ce sera fait.
+        if enLiberation { reprise = 0; return }
         guard let central, central.state == .poweredOn else { return }
         if let appareil, appareil.state == .connecting { central.cancelPeripheralConnection(appareil) }
         attendre()
     }
 
     private var reprise: TimeInterval?
-    /// La déconnexion demandée n'est pas encore faite, donc la connexion suivante pas encore programmée.
     var enLiberation: Bool { reprise != nil }
     func liberer(reprise: TimeInterval) {
         // Hors connexion, une demande est déjà en attente : l'annuler empêcherait de retrouver le boîtier.
-        guard let appareil, let central, appareil.state == .connected else { return }
+        guard let appareil, let central, appareil.state == .connected, !enLiberation else { return }
         self.reprise = reprise
         central.cancelPeripheralConnection(appareil)
     }
@@ -261,7 +242,7 @@ extension Vgate: @preconcurrency CBCentralManagerDelegate {
         surRadio(radio)
         guard c.state == .poweredOn else {
             // Bluetooth coupé : iOS oublie les appareils et leurs services, il faudra les retrouver.
-            (appareil, aRestaurer, ecriture, lecture) = (nil, nil, nil, nil)
+            (appareil, aRestaurer, ecriture, lecture, reprise) = (nil, nil, nil, nil, nil)
             echouer(.deconnecte)
             return
         }

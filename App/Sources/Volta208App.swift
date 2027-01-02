@@ -53,7 +53,7 @@ final class Appli {
     }
 
     private static func creer(_ o: OptionsLancement, demo: Bool) -> Jeu {
-        let m = Magasin(o, demo: demo), l = Liaison(m)
+        let m = Magasin(o, demo: demo), l = Liaison.creer(m)
         return (m, l, Suivi(m, l), Labo(m, l))
     }
 
@@ -109,19 +109,22 @@ enum Theme: String, CaseIterable {
 }
 
 /// Arguments des captures et des tests : `-demo faible -ecran detail12V -etat endormi -apparence sombre`.
-/// `-scenario batterieFaible` branche le faux boîtier sur une vraie base, et `-base essai` choisit laquelle.
+/// `-scenario batterieFaible` branche le faux boîtier sur une vraie base, et `-base essai` choisit laquelle. `-radio eteinte` et `-panne absent` le gênent.
 struct OptionsLancement {
     enum Ecran: String {
         case accueil, detail12V, detailPack, direct, historique, historiquePack, saisie, alertes, reglages, seuils, diagnostic, etalonnage, rapport, remplacement, boitiers, importation
         case trajets, trajet, couper, exportTrajets, reglagesTrajets, releves, labo
     }
     enum EtatTrajet: String { case enCours, aConfirmer }
+    enum Panne: String { case absent, muet }
     var demo = Demo.bonne
     var demoImposee = false
     var ecran = Ecran.accueil
     var etat: EtatBoitier?
     var theme: ColorScheme?
     var scenario: Simulateur.Scenario?
+    var radio = RadioBoitier.prete
+    var panne: Panne?
     var base = "volta"
     var trajet: EtatTrajet?
     /// Un arrêt plus court, pour qu'un trajet simulé finisse vite.
@@ -139,6 +142,8 @@ struct OptionsLancement {
         etat = valeur("etat").flatMap(EtatBoitier.init)
         theme = ["clair": .light, "sombre": .dark][valeur("apparence") ?? ""]
         scenario = valeur("scenario").flatMap(Simulateur.Scenario.init)
+        radio = valeur("radio").flatMap(RadioBoitier.init) ?? .prete
+        panne = valeur("panne").flatMap(Panne.init)
         base = valeur("base") ?? base
         trajet = valeur("trajet").flatMap(EtatTrajet.init)
         arret = valeur("arret").flatMap(TimeInterval.init)

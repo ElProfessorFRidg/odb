@@ -27,7 +27,9 @@ final class EnDirect {
         // Sans nouvelle depuis deux minutes, l'écran n'affirme plus la vitesse.
         let contenu = ActivityContent(state: e, staleDate: Date().addingTimeInterval(120))
         if let a = activite, a.activityState == .active || a.activityState == .stale {
-            guard e != dernier, Date().timeIntervalSince(envoi) >= 2 else { return }
+            // À l'arrêt dans un bouchon, rien ne change, mais l'app donne quand même de ses nouvelles.
+            let age = Date().timeIntervalSince(envoi)
+            guard age >= (e == dernier ? 60 : 2) else { return }
             (dernier, envoi) = (e, Date())
             Task { await a.update(contenu) }
             return

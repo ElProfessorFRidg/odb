@@ -359,7 +359,7 @@ struct DetailTrajetVue: View {
             Button("Exporter", systemImage: "square.and.arrow.up") { exporter = true }
             Divider()
             Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { suivi.supprimer(t) } }
-        } label: { Image(systemName: "ellipsis.circle.fill").font(.title3).symbolRenderingMode(.hierarchical).frame(width: 44, height: 44) }
+        } label: { Image(systemName: "ellipsis.circle.fill").font(.title3).symbolRenderingMode(.hierarchical).frame(width: F.xl, height: F.xl).contentShape(.rect) }
             .accessibilityLabel("Actions")
     }
 }
@@ -399,7 +399,7 @@ private struct CouperVue: View {
             Slider(value: $place).accessibilityLabel("Où couper").accessibilityValue(date.formatted(date: .omitted, time: .shortened))
             HStack(spacing: F.s) { moitie(parts?.0.trajet); Image(systemName: "scissors").font(.title3.weight(.bold)).foregroundStyle(Color(Palette.marque)); moitie(parts?.1.trajet) }
             Button("Couper") {
-                if let parts { suivi.couper(complet, parts) }
+                suivi.couper(complet, a: date)
                 fermer()
                 fini()
             }

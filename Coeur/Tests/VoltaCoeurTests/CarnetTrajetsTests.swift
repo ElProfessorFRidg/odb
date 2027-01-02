@@ -157,6 +157,11 @@ struct CarnetTrajetsTests {
         let a = route(), retour = route(T0 + 1000, metres: 9000, depart: Position(1, -30.03))
         let m = Masque.appliquer(a.points + retour.points.map { var p = $0; p.date += 1; return p })
         #expect(m.count(where: \.coupure) >= 1 && m.allSatisfy { $0.position.distance(a.points[0].position) > 150 })
+        // Deux trajets réunis : l'arrêt du milieu est caché aussi.
+        let suite = route(T0 + 7200, metres: 9000, depart: a.points.last!.position)
+        let reuni = a.fusionner(suite), cache = Masque.appliquer(reuni.points), arret = a.points.last!.position
+        #expect(!cache.isEmpty && cache.allSatisfy { $0.position.distance(arret) > 150 })
+        #expect(cache.contains { $0.date < a.points.last!.date } && cache.contains { $0.date > suite.points[0].date })
         #expect(Masque.appliquer([]).isEmpty && Masque.appliquer(Array(a.points.prefix(20))).isEmpty)
     }
 

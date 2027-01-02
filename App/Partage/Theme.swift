@@ -47,9 +47,9 @@ struct Valeur: View {
             .lineLimit(1).minimumScaleFactor(0.55)
     }
 
-    /// « 93,1 % » donne « 93,1 » et « % ». « À surveiller » reste entier.
+    /// « 93,1 % » donne « 93,1 » et « % », « – km/h » donne « – » et « km/h ». « À surveiller » reste entier.
     static func couper(_ t: String) -> (String, String) {
-        guard let i = t.lastIndex(where: { $0 == " " || $0 == "\u{00A0}" }), t[..<i].contains(where: \.isNumber), !t[i...].contains(where: \.isNumber) else { return (t, "") }
+        guard let i = t.lastIndex(where: { $0 == " " || $0 == "\u{00A0}" }), t[..<i].contains(where: \.isNumber) || t[..<i] == "–", !t[i...].contains(where: \.isNumber) else { return (t, "") }
         return (String(t[..<i]), String(t[t.index(after: i)...]))
     }
 }

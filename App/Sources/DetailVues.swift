@@ -104,20 +104,25 @@ struct DetailPackVue: View {
                 Pastilles(titre: "Période", choix: Periode.choix, valeur: $periode)
                 Grille {
                     let sante = magasin.sante
-                    Tuile(nom: "Santé (SOH)", valeur: sante.map { Textes.valeur($0, .sante) } ?? "–") {
+                    Tuile(nom: "Santé (SOH)", valeur: sante.map { Textes.valeur($0, .sante) } ?? "–", age: age(.sante)) {
                         Anneau(part: (sante ?? 0) / 100, epaisseur: F.xxs) { EmptyView() }.frame(width: F.l)
                     }
                     Tuile(nom: "/ 10 000 km", valeur: g.perte(magasin.mesures).map { Textes.nombre(-$0) + " pts" } ?? "–", icone: "chart.line.downtrend.xyaxis")
-                    Tuile(nom: "Écart cellules", valeur: g.ecartCellules(magasin.mesures).map { "\(Textes.nombre($0.ecart, max: 0)) mV" } ?? "–", icone: Grandeur.celluleMin.icone)
-                    Tuile(nom: "Charge (SOC)", valeur: lue(.charge) ?? "–", icone: Grandeur.charge.icone)
-                    ForEach([Grandeur.energie, .temperature, .tensionPack, .courantPack, .kilometrage], id: \.self) { Tuile($0, lue($0)) }
+                    Tuile(nom: "Écart cellules", valeur: g.ecartCellules(magasin.mesures).map { "\(Textes.nombre($0.ecart, max: 0)) mV" } ?? "–", icone: Grandeur.celluleMin.icone, age: age(.celluleMin))
+                    Tuile(nom: "Charge (SOC)", valeur: lue(.charge) ?? "–", icone: Grandeur.charge.icone, age: age(.charge))
+                    ForEach([Grandeur.energie, .temperature, .tensionPack, .courantPack, .kilometrage], id: \.self) { Tuile($0, lue($0), age: lue($0) == nil ? nil : age($0)) }
                 }
-                Text("Garantie : \(Textes.nombre(magasin.seuils.garantieSante)) %, \(magasin.seuils.garantieAnnees) ans ou \(Textes.nombre(magasin.seuils.garantieKm)) km")
+                Text("Garantie : \(Textes.nombre(magasin.seuils.garantieSante)) %, \(Textes.compte(magasin.seuils.garantieAnnees, "an")) ou \(Textes.nombre(magasin.seuils.garantieKm)) km")
                     .font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
             .padding(F.s)
         }
         .ecran("Grosse batterie")
+    }
+
+    /// Au-delà d'un jour, une valeur dit son âge.
+    private func age(_ g: Grandeur) -> String? {
+        magasin.derniere(g).flatMap { Date().timeIntervalSince($0.date) > 86400 ? Textes.age($0.date).replacingOccurrences(of: "il y a ", with: "") : nil }
     }
 
     private func lue(_ g: Grandeur) -> String? {

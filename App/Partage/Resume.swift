@@ -6,6 +6,8 @@ struct Resume: Codable, Equatable {
     var charge: Double?
     var dateCharge: Date?
     var mot12V: String?
+    /// Passé cette date, l'état de la 12 V n'est plus connu.
+    var finMot: Date?
     var trajetEnCours = false
     var actif = false
 

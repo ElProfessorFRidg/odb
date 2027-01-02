@@ -159,7 +159,8 @@ struct AccesPosition: View {
 
     private var mot: String {
         switch suivi.acces {
-        case .refuse, .aDemander: "Position refusée"
+        case .aDemander: "Position à autoriser"
+        case .refuse: "Position refusée"
         case .enUtilisation: "Choisis « Toujours »"
         case .approximatif: "Active la position exacte"
         case .toujours: ""
@@ -258,7 +259,7 @@ private struct TotauxVue: View {
     }
 
     @ViewBuilder private func puces(_ t: Total) -> some View {
-        Puce(texte: "\(t.nombre)", icone: "car.fill").accessibilityLabel("\(t.nombre) trajets")
+        Puce(texte: "\(t.nombre)", icone: "car.fill").accessibilityLabel(Textes.compte(t.nombre, "trajet"))
         Puce(texte: Textes.duree(t.duree), icone: "clock.fill")
         if t.distancePro > 0 { Puce(texte: Textes.distance(t.distancePro), icone: "briefcase.fill").accessibilityLabel("Dont \(Textes.distance(t.distancePro)) pro") }
     }
@@ -376,7 +377,7 @@ struct ReglagesTrajetsVue: View {
                         ForEach(suivi.lieux) { l in
                             if l.id != suivi.lieux.first?.id { Trait() }
                             let n = suivi.trajets.count { t in [t.depart, t.arrivee].contains { suivi.lieux.lieu(en: $0)?.id == l.id } }
-                            Button { nom = l.nom; lieu = l } label: { Ligne("mappin", l.nom, "\(n) trajet\(n > 1 ? "s" : "")") }.buttonStyle(.plain)
+                            Button { nom = l.nom; lieu = l } label: { Ligne("mappin", l.nom, Textes.compte(n, "trajet")) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -402,11 +403,11 @@ struct ReglagesTrajetsVue: View {
             Button("Supprimer", role: .destructive) { suivi.nommer(l.position, "") }
             Button("Annuler", role: .cancel) {}
         }
-        .confirmationDialog("Effacer les \(plusCourte.map(concernes) ?? 0) trajets plus anciens ?", isPresented: Binding(get: { plusCourte != nil }, set: { if !$0 { plusCourte = nil } }),
+        .confirmationDialog("Effacer \(Textes.compte(plusCourte.map(concernes) ?? 0, "trajet")) plus \((plusCourte.map(concernes) ?? 0) > 1 ? "anciens" : "ancien") ?", isPresented: Binding(get: { plusCourte != nil }, set: { if !$0 { plusCourte = nil } }),
                             titleVisibility: .visible, presenting: plusCourte) { c in
             Button("Effacer", role: .destructive) { withAnimation { suivi.garder(c) } }
         }
-        .confirmationDialog("Effacer les \(suivi.trajets.count) trajets et les lieux ?", isPresented: $effacer, titleVisibility: .visible) {
+        .confirmationDialog("Effacer \(Textes.compte(suivi.trajets.count, "trajet")) et \(Textes.compte(suivi.lieux.count, "lieu", "lieux")) ?", isPresented: $effacer, titleVisibility: .visible) {
             Button("Tout effacer", role: .destructive) { withAnimation { suivi.toutEffacer() } }
         }
     }

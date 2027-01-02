@@ -56,7 +56,7 @@ public enum ModeLecture: String, Codable, CaseIterable, Sendable {
         switch self {
         case .ecoute: "Écoute seule"
         case .traction: "Sans l’ABS"
-        case .freins: "Tout"
+        case .freins: "Avec l’ABS"
         }
     }
 

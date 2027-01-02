@@ -50,7 +50,8 @@ public struct ReleveComplet: Codable, Identifiable, Sendable, Hashable {
 
 extension Lecteur {
     /// Lit une fois chaque code documenté, et aucun autre. Un calculateur qui ne répond pas trois fois de suite est laissé tranquille.
-    public func releverTout(_ b: some Boitier, _ moment: ReleveComplet.Moment, maintenant: Date = Date(),
+    /// S'arrête dès que la voiture roule, selon elle ou selon `continuer`.
+    public func releverTout(_ b: some Boitier, _ moment: ReleveComplet.Moment, maintenant: Date = Date(), continuer: @Sendable () async -> Bool = { true },
                             progression: @Sendable (Double) async -> Void = { _ in }) async throws -> ReleveComplet {
         var r = ReleveComplet(date: maintenant, moment: moment)
         let codes = profil.calculateurs.map { c in (c, profil.codes.filter { $0.calculateur == c.nom }) }
@@ -60,6 +61,8 @@ extension Lecteur {
             for c in CommandeELM.selectionner(calculateur, profil: profil) { _ = try await b.envoyer(c) }
             var muet = 0
             for code in liste where muet < 3 {
+                try Task.checkCancellation()
+                guard await continuer() else { throw RefusLabo.roule }
                 guard let commande = CommandeELM.lire(code, profil: profil) else { continue }
                 let debut = ContinuousClock.now
                 var l = ReleveComplet.Lecture(calculateur: code.calculateur, identifiant: code.identifiant, brut: nil, refus: nil, ms: 0)
@@ -67,6 +70,7 @@ extension Lecteur {
                     let o = try ReponseELM.octets(try await b.envoyer(commande), identifiant: code.identifiant, reponse: calculateur.reponse)
                     l.brut = o.map { String(format: "%02X", $0) }.joined()
                     muet = 0
+                    if code.calculateur == "VCU", code.identifiant == "D402", code.valeur(o) ?? 0 > 3 { throw RefusLabo.roule }
                 } catch ErreurELM.deconnecte {
                     throw ErreurELM.deconnecte
                 } catch let e as ErreurELM {

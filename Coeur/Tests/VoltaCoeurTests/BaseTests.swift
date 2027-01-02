@@ -95,6 +95,10 @@ struct EtalonnageEtJournalTests {
         let t = j.texte()
         #expect(t.contains("6940562D4107C800000"))
         #expect(!t.contains("VF3ABC") && !t.contains("E7810A71"))
+        // Un boîtier qui laisse passer les trames du numéro de série. Les octets d'une mesure, eux, restent lisibles.
+        var k = Journal()
+        k.noter("← 38D 12 34 | 4B2 41 42 43 31 32 33\r4D2 3435363738394142\r3A8 00 38 39 38 38 39 38 38")
+        #expect(k.lignes[0].texte == "← 38D 12 34 | 4B2 [masqué] | 4D2 [masqué] | 3A8 00 38 39 38 38 39 38 38", "\(k.lignes[0].texte)")
         for i in 0..<1000 { j.noter("\(i)") }
         #expect(j.lignes.count == Journal.max)
     }

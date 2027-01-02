@@ -15,6 +15,9 @@ public protocol Boitier: Sendable {
 public enum EtatBoitier: String, CaseIterable, Sendable {
     /// `connexion` : le boîtier est connu, l'app l'appelle. `attente` : l'app l'a libéré après un relevé et le retrouvera seule.
     case aucun, recherche, connexion, connecte, attente, lecture, horsDePortee, endormi, bluetoothCoupe, autorisationRefusee, voitureMuette
+
+    /// Rien n'avance sans un geste.
+    public var bloque: Bool { [.endormi, .voitureMuette, .bluetoothCoupe, .autorisationRefusee].contains(self) }
 }
 
 public struct Releve: Sendable {

@@ -77,9 +77,17 @@ private enum Serie: Hashable {
 /// Le tableau de bord : tout ce que la voiture dit, à l'instant où elle le dit.
 struct DirectVue: View {
     @Environment(Liaison.self) private var liaison
-    @Environment(Appli.self) private var appli
+    @Environment(Suivi.self) private var suivi
     @Environment(\.dismiss) private var fermer
     @State private var choix = Serie.puissance
+    @State private var boitier = false
+
+    /// En roulant, le GPS suffit : rien à relier ni à choisir.
+    private var consigne: Bool {
+        if liaison.reprend { return true }
+        guard let b = liaison.blocage else { return false }
+        return ![.aucunBoitier, .modeLecture].contains(b) || suivi.enCours == nil || suivi.attendLeDepart
+    }
 
     private static let mesures: [Direct] = [.puissanceMoteur, .couple, .regime, .pressionFrein, .acceleration, .courant, .tension, .charge, .tension12V, .courant12V]
     private static let tuiles: [Serie] = [.puissance] + mesures.map { .mesure($0) }
@@ -92,11 +100,9 @@ struct DirectVue: View {
                 let choix = tuiles.contains(choix) || choix == .mesure(.prise) ? choix : .mesure(.couple)
                 ScrollView {
                     VStack(spacing: F.s) {
+                        if consigne { Consigne { boitier = true } }
                         Compteur(tableau: t, etat: liaison.etat).carte(F.s)
-                        if liaison.silence {
-                            Label("Cette voiture ne diffuse rien ici", systemImage: "ear.trianglebadge.exclamationmark").font(.callout.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading).carte(17)
-                                .transition(.opacity.combined(with: .scale(scale: 0.97)))
-                        }
+                        if liaison.silence { Raison(texte: "Cette voiture ne diffuse rien ici", icone: "ear.trianglebadge.exclamationmark") }
                         Pedales(accelerateur: t.lue(.accelerateur, age: 5), freine: t.lue(.frein, age: 5).map { $0 > 0 })
                         CarteCourbe(choix: choix, tableau: t)
                         Grille {
@@ -107,10 +113,13 @@ struct DirectVue: View {
                         }
                         if liaison.lecture.donne.contains(.roueAVG) { Chassis(tableau: t) }
                         Temperatures(tableau: t)
-                        Pastilles(titre: "Lecture", choix: ModeLecture.allCases.map { (valeur: $0, nom: $0.nom) }, valeur: Binding(get: { liaison.lecture }, set: { liaison.lire($0) }))
+                        if liaison.choixLecture != nil || liaison.demo {
+                            Pastilles(titre: "Mode de lecture", choix: ModeLecture.allCases.map { (valeur: $0, nom: $0.nom) }, valeur: Binding(get: { liaison.lecture }, set: { liaison.lire($0) }))
+                        }
                     }
                     .foregroundStyle(Color(Palette.texte))
                     .padding(F.s)
+                    .animation(.snappy, value: liaison.blocage)
                 }
             }
             .ecran("En direct")
@@ -123,11 +132,9 @@ struct DirectVue: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            if liaison.choixLecture != nil || appli.demo { liaison.directOuvert = true }
+            liaison.directOuvert = true
         }
-        .alert("Premier essai : garée", isPresented: Binding(get: { liaison.choixLecture == nil && !appli.demo && liaison.nom != nil }, set: { _ in })) {
-            ForEach(ModeLecture.allCases, id: \.self) { m in Button(m.nom) { liaison.lire(m); liaison.directOuvert = true } }
-        } message: { Text("Interroger la voiture peut allumer des voyants sur certaines e-208 récentes, surtout l’ABS. L’écoute seule n’envoie rien. Au premier voyant, retire le boîtier.") }
+        .sheet(isPresented: $boitier) { BoitierVue() }
         .onDisappear { liaison.directOuvert = false; UIApplication.shared.isIdleTimerDisabled = false }
     }
 }

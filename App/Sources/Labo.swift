@@ -148,6 +148,9 @@ final class Labo {
 
     private var reponse: CheckedContinuation<Bool, Never>?
     private var moteur: MoteurJS?
+    private var tache: Task<Void, Never>?
+    /// « Arrêter » compte aussi pendant le téléchargement et la connexion.
+    private var annule = false
 
     init(_ magasin: Magasin, _ liaison: Liaison) {
         (self.magasin, self.liaison) = (magasin, liaison)
@@ -174,8 +177,10 @@ final class Labo {
     func lancer() {
         guard !occupe else { return }
         withAnimation(.snappy) { (etat, ligne, part, question) = (.script, "", nil, nil) }
-        Task {
+        annule = false
+        tache = Task {
             await telecharger()
+            guard !annule else { withAnimation(.snappy) { etat = .repos }; return }
             let s = script ?? .integre, mode = liaison.lecture
             withAnimation(.snappy) { (script, etat) = (s, .marche) }
             UIApplication.shared.isIdleTimerDisabled = true
@@ -184,15 +189,19 @@ final class Labo {
             moteur = m
             defer { moteur = nil }
             var issue: MoteurJS.Issue?
-            let pret = await liaison.preter { b in
+            let lien = await liaison.preter { b in
+                guard !self.annule else { return }
                 issue = await m.executer(s.code, HoteLabo(b, mode), .init(
                     afficher: { [weak self] t in withAnimation(.snappy) { self?.ligne = t } },
                     avancer: { [weak self] p in self?.part = min(max(p, 0), 1) },
                     demander: { [weak self] q in await self?.demander(q) ?? false }))
             }
             repondre(false)
-            guard pret, let issue else { withAnimation(.snappy) { etat = .rate("Le boîtier ne répond pas") }; return }
-            guard !issue.notes.isEmpty else { withAnimation(.snappy) { etat = issue.erreur.map(Etat.rate) ?? .rate("Rien n’a été lu") }; return }
+            guard let issue else {
+                withAnimation(.snappy) { etat = annule ? .repos : .rate(Self.raison(lien)) }
+                return
+            }
+            guard !issue.notes.isEmpty else { withAnimation(.snappy) { etat = annule ? .repos : .rate(issue.erreur ?? "Rien n’a été lu") }; return }
             var r = ResultatLabo(date: debut, script: s, app: ReglagesVue.version, lecture: mode)
             (r.notes, r.erreur, r.duree) = (issue.notes, issue.erreur, Date().timeIntervalSince(debut).rounded())
             try? magasin.base.ecrire("labo resultat", r)
@@ -201,8 +210,21 @@ final class Labo {
     }
 
     func arreter() {
+        guard etat == .script || etat == .marche else { return }
+        annule = true
         repondre(false)
         moteur?.arreter()
+        liaison.reprendre()
+        if etat == .script { tache?.cancel() }
+    }
+
+    private static func raison(_ i: Liaison.Issue) -> String {
+        switch i {
+        case .horsDePortee: "Boîtier hors de portée"
+        case .boitierMuet, .fait: "Le boîtier ne répond pas"
+        case .mouvement: "À l’arrêt seulement"
+        case .occupe: "Une autre lecture est en cours"
+        }
     }
 
     private func telecharger() async {
@@ -251,9 +273,9 @@ final class Labo {
 struct LaboVue: View {
     @Environment(Labo.self) private var labo
     @Environment(Liaison.self) private var liaison
-    @Environment(Suivi.self) private var suivi
     @State private var fichier: Fichier?
     @State private var oublier = false
+    @State private var erreur = false
 
     var body: some View {
         ScrollView {
@@ -272,8 +294,9 @@ struct LaboVue: View {
         .sensoryFeedback(.success, trigger: labo.etat == .envoye)
         .sensoryFeedback(.warning, trigger: labo.question)
         .confirmationDialog("Oublier le labo ?", isPresented: $oublier, titleVisibility: .visible) { Button("Oublier", role: .destructive) { labo.oublier() } }
-        .fileExporter(isPresented: Binding(get: { fichier != nil }, set: { if !$0 { fichier = nil } }), document: fichier, contentType: .json, defaultFilename: "Volta relevés labo") { _ in }
-        .onDisappear { if labo.etat == .marche { labo.arreter() } }
+        .fileExporter(isPresented: Binding(get: { fichier != nil }, set: { if !$0 { fichier = nil } }), document: fichier, contentType: .json, defaultFilename: "Volta relevés labo") { if case .failure = $0 { erreur = true } }
+        .alert("Fichier non enregistré.", isPresented: $erreur) { Button("OK") {} }
+        .onDisappear { labo.arreter() }
     }
 
     private var scene: some View {
@@ -306,7 +329,7 @@ struct LaboVue: View {
         if let q = labo.question { return q }
         switch labo.etat {
         case .rate(let t): return t
-        case .marche: return labo.ligne.isEmpty ? labo.script?.nom ?? "Lecture" : labo.ligne
+        case .marche: return labo.ligne.isEmpty ? liaison.etat == .lecture ? labo.script?.nom ?? "Lecture" : "Connexion" : labo.ligne
         case .script: return "Script"
         case .envoi: return "Envoi"
         case .envoye: return "Envoyé"
@@ -321,10 +344,16 @@ struct LaboVue: View {
                 Button("Passer") { labo.repondre(false) }.buttonStyle(BoutonDoux())
             }
             Button("Arrêter", role: .destructive) { labo.arreter() }.font(.body.weight(.semibold)).foregroundStyle(Color(Affichage12V.urgent.encre)).frame(minHeight: F.xl)
-        } else if labo.etat == .marche {
+        } else if labo.etat == .marche || labo.etat == .script {
             Button("Arrêter") { labo.arreter() }.buttonStyle(BoutonDoux())
         } else {
-            Button("Lancer") { labo.lancer() }.buttonStyle(BoutonPlein()).disabled(labo.occupe || liaison.nom == nil || suivi.enCours != nil)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let non = liaison.empechement(ecoutePermise: true)
+                VStack(spacing: F.s) {
+                    if let non, !labo.occupe { Raison(non) }
+                    Button("Lancer") { labo.lancer() }.buttonStyle(BoutonPlein()).disabled(labo.occupe || non != nil)
+                }
+            }
         }
     }
 
@@ -334,7 +363,7 @@ struct LaboVue: View {
                 Pictogramme(nom: "doc.text.fill", couleur: Palette.marque)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(r.script).fontWeight(.semibold)
-                    Text("\(r.date.formatted(.dateTime.day().month(.abbreviated).hour().minute())) · \(r.notes.count) mesures").font(.footnote).foregroundStyle(Color(Palette.texteDoux))
+                    Text("\(r.date.formatted(.dateTime.day().month(.abbreviated).hour().minute())) · \(Textes.compte(r.notes.count, "mesure"))").font(.footnote).foregroundStyle(Color(Palette.texteDoux))
                 }
                 Spacer(minLength: 0)
             }

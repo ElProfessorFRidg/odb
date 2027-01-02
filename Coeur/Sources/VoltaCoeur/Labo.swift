@@ -123,6 +123,8 @@ public actor HoteLabo {
     private var etat = Etat.neuf
     /// Deux demandes lancées ensemble par le script passent l'une après l'autre.
     private var file: Task<Void, Never>?
+    /// Les groupes où `toutEcouter` a entendu quelque chose.
+    private var entendus: [(debut: Int, taille: Int)]?
 
     public init(_ b: any Boitier, _ lecture: ModeLecture) { (self.b, self.lecture) = (b, lecture) }
 
@@ -190,9 +192,21 @@ public actor HoteLabo {
 
     /// Tout ce que la voiture diffuse, groupe par groupe, sans rien lui demander. Un groupe trop bavard est coupé en deux jusqu'à passer. Seulement à l'arrêt.
     public func toutEcouter(_ duree: Double, progression: @Sendable (Double) async -> Void = { _ in }) async throws -> [String: [String]] {
+        entendus = nil
+        return try await parcourir(stride(from: 0, to: 0x600, by: 0x10).map { (debut: $0, taille: 0x10) }, duree, progression)
+    }
+
+    /// Seulement là où quelque chose circulait la première fois : bien plus court.
+    public func reecouter(_ duree: Double, progression: @Sendable (Double) async -> Void = { _ in }) async throws -> [String: [String]] {
+        guard let entendus else { return try await toutEcouter(duree, progression: progression) }
+        return try await parcourir(entendus, duree, progression)
+    }
+
+    private func parcourir(_ depart: [(debut: Int, taille: Int)], _ duree: Double, _ progression: @Sendable (Double) async -> Void) async throws -> [String: [String]] {
         try await arretee()
-        var r: [String: [String]] = [:], faits = 0
-        var groupes = stride(from: 0, to: 0x600, by: 0x10).map { (debut: $0, taille: 0x10) }.reversed() as [(debut: Int, taille: Int)]
+        let total = depart.map(\.taille).reduce(0, +)
+        var r: [String: [String]] = [:], faits = 0, vus: [(debut: Int, taille: Int)] = []
+        var groupes = Array(depart.reversed())
         while let g = groupes.popLast() {
             try Task.checkCancellation()
             let filtres = [CommandeELM(labo: String(format: "ATCF%03X", g.debut)), CommandeELM(labo: String(format: "ATCM%03X", 0x800 - g.taille))]
@@ -203,9 +217,11 @@ public actor HoteLabo {
                 continue
             }
             r.merge(trames) { $1 }
+            if !trames.isEmpty { vus.append(g) }
             faits += g.taille
-            await progression(Double(faits) / 0x600)
+            await progression(Double(faits) / Double(total))
         }
+        if entendus == nil { entendus = vus }
         return r
     }
 

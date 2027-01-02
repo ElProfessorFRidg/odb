@@ -18,16 +18,19 @@ struct ActiviteTrajet: Widget {
         ActivityConfiguration(for: TrajetEnDirect.self) { c in
             Ecran(contexte: c).activityBackgroundTint(Color(Palette.fond.sombre)).activitySystemActionForegroundColor(Color(Palette.marque.sombre))
         } dynamicIsland: { c in
-            let v = c.state.affichees(c.attributes.valeurs)
+            let e = c.state.sansNouvelles(c.isStale), v = e.enAttente ? [] : e.affichees(c.attributes.valeurs)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { if let p = v.first { ValeurVue(valeur: p, etat: c.state, police: 42).padding(.leading, F.xs) } }
+                DynamicIslandExpandedRegion(.leading) { if let p = v.first { ValeurVue(valeur: p, etat: e, police: 42).padding(.leading, F.xs) } }
                 DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 2) { ForEach(v.dropFirst(), id: \.self) { ValeurVue(valeur: $0, etat: c.state, police: F.m) } }.padding(.trailing, F.xs)
+                    VStack(alignment: .trailing, spacing: 2) { ForEach(v.dropFirst(), id: \.self) { ValeurVue(valeur: $0, etat: e, police: F.m) } }.padding(.trailing, F.xs)
                 }
+                DynamicIslandExpandedRegion(.bottom) { if e.enAttente { ActiviteVue(etat: e, valeurs: []) } }
             } compactLeading: {
                 Image(systemName: "car.fill").foregroundStyle(Color(Palette.marque.sombre))
             } compactTrailing: {
-                if let p = v.first { ValeurVue(valeur: p, etat: c.state, police: 15).frame(maxWidth: F.xxl) }
+                if let p = v.first { ValeurVue(valeur: p, etat: e, police: 15).frame(maxWidth: F.xxl) } else {
+                    Image(systemName: "location.fill").foregroundStyle(Color(Palette.marque.sombre)).accessibilityLabel("Prêt à rouler")
+                }
             } minimal: {
                 Image(systemName: "car.fill").foregroundStyle(Color(Palette.marque.sombre))
             }
@@ -63,15 +66,16 @@ private extension WidgetConfiguration {
 
 private struct SelonLeFond: View {
     let resume: Resume?
+    let date: Date
     @Environment(\.showsWidgetContainerBackground) private var fond
     @Environment(\.widgetRenderingMode) private var rendu
-    var body: some View { WidgetVue(resume: resume, fond: fond && rendu == .fullColor) }
+    var body: some View { WidgetVue(resume: resume, maintenant: date, fond: fond && rendu == .fullColor) }
 }
 
 struct WidgetVolta: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "volta", provider: Lecteur()) { e in
-            SelonLeFond(resume: e.resume).containerBackground(for: .widget) { WidgetVue.orange }
+            SelonLeFond(resume: e.resume, date: e.date).containerBackground(for: .widget) { WidgetVue.orange }
         }
         .configurationDisplayName("e-208")
         .description("Charge et trajet.")
@@ -84,9 +88,12 @@ struct WidgetVolta: Widget {
     }
 
     struct Lecteur: TimelineProvider {
-        func placeholder(in _: Context) -> Entree { Entree(date: .now, resume: Resume(charge: 72, mot12V: "Bonne")) }
+        func placeholder(in _: Context) -> Entree { Entree(date: .now, resume: Resume(charge: 72, dateCharge: .now, mot12V: "Bonne")) }
         func getSnapshot(in c: Context, completion: @escaping (Entree) -> Void) { completion(c.isPreview ? placeholder(in: c) : Entree(date: .now, resume: .lire())) }
-        // L'app redemande un dessin quand quelque chose change.
-        func getTimeline(in _: Context, completion: @escaping (Timeline<Entree>) -> Void) { completion(Timeline(entries: [Entree(date: .now, resume: .lire())], policy: .never)) }
+        /// L'app redemande un dessin quand quelque chose change. Sans elle, seuls l'heure devenue date et un état trop vieux changent.
+        func getTimeline(in _: Context, completion: @escaping (Timeline<Entree>) -> Void) {
+            let r = Resume.lire(), demain = Calendar.current.startOfDay(for: .now).addingTimeInterval(86400 + 60)
+            completion(Timeline(entries: ([.now, demain] + [r?.finMot].compactMap { $0 }.filter { $0 > .now }).sorted().map { Entree(date: $0, resume: r) }, policy: .never))
+        }
     }
 }

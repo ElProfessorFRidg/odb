@@ -57,6 +57,15 @@ struct LaboTests {
         #expect(p == p.sorted() && abs(p.last! - 1) < 1e-9)
     }
 
+    /// Les moments suivants n'écoutent que là où la voiture parle, et n'y perdent rien.
+    @Test func reecouterVaPlusVite() async throws {
+        let s = Simulateur(), h = try await hote(s, .ecoute)
+        let tout = try await h.reecouter(1.2), premiere = await s.recues.count { $0 == "ATMA" }
+        let encore = try await h.reecouter(1.2), seconde = await s.recues.count { $0 == "ATMA" } - premiere
+        #expect(Set(encore.keys) == Set(tout.keys) && !tout.isEmpty)
+        #expect(premiere > 96 && seconde < 20, "\(premiere) puis \(seconde) écoutes")
+    }
+
     /// Un groupe trop bavard est coupé en deux, et rien ne s'y perd.
     @Test func groupeQuiDeborde() async throws {
         let s = Simulateur(), h = try await hote(s, .ecoute)
@@ -110,6 +119,6 @@ struct LaboTests {
         r.notes = [.init(t: 1, cle: "x", valeur: v)]
         let j = try r.json()
         #expect(try ResultatLabo.lire(j) == r)
-        #expect(!String(decoding: j, as: UTF8.self).contains("position") && ScriptLabo.integre.code.contains("toutEcouter"))
+        #expect(!String(decoding: j, as: UTF8.self).contains("position") && ScriptLabo.integre.code.contains("reecouter"))
     }
 }

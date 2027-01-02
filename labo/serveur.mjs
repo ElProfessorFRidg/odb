@@ -79,7 +79,8 @@ export async function demarrer({ dossier, cleApp, cleEdition, port }) {
         }
         return rendre(200, l.sort((a, b) => String(b.date).localeCompare(String(a.date))));
       }
-      const id = /^\/resultats\/([0-9a-f-]{36})$/.exec(u.pathname)?.[1];
+      // Un iPhone écrit les identifiants en majuscules.
+      const id = /^\/resultats\/([0-9a-f-]{36})$/i.exec(u.pathname)?.[1].toLowerCase();
       if (id) {
         const f = join(resultats, id + '.json');
         if (r.method === 'DELETE') { await unlink(f).catch(() => {}); return rendre(200, { ok: true }); }

@@ -40,13 +40,10 @@ struct ActiviteVue: View {
     let valeurs: [ValeurDirect]
     /// Le format de CarPlay et de la montre.
     var petite = false
-    /// L'app ne donne plus de nouvelles : la dernière vitesse serait trompeuse.
     var perimee = false
 
     var body: some View {
-        var e = etat
-        if perimee { (e.vitesse, e.puissance) = (nil, nil) }
-        let v = e.fini ? [.distance, .duree] : e.affichees(valeurs)
+        let e = etat.sansNouvelles(perimee), v = e.affichees(valeurs)
         return Group {
             if e.enAttente {
                 Label { Text("Prêt à rouler").font(.large(petite ? 17 : F.m)).foregroundStyle(Color(Palette.texte.sombre)) } icon: {
@@ -86,6 +83,7 @@ struct ActiviteVue: View {
 /// Le widget : la charge en très grand, et un bouton pour lancer le trajet à la main.
 struct WidgetVue: View {
     let resume: Resume?
+    var maintenant = Date()
     /// CarPlay, le mode veille et l'écran teinté retirent le fond orange : l'encre devient claire.
     var fond = true
 
@@ -95,7 +93,11 @@ struct WidgetVue: View {
         VStack(alignment: .leading, spacing: 0) {
             if let c = resume?.charge {
                 Valeur(texte: "\(Textes.nombre(c, max: 0)) %", police: .large(48), unite: .large(F.m), douce: encre).minimumScaleFactor(0.5)
-                if let m = resume?.mot12V { Text("12 V : \(m.lowercased())").font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7) }
+                Group {
+                    if let d = resume?.dateCharge { Text(quand(d)) }
+                    if let m = resume?.mot12V, resume?.finMot ?? .distantFuture > maintenant { Text("12 V : \(m.lowercased())") }
+                }
+                .font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
             } else {
                 Image(systemName: "car.side.fill").font(.system(size: 48)).accessibilityHidden(true)
             }
@@ -107,6 +109,11 @@ struct WidgetVue: View {
         }
         .foregroundStyle(encre)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// L'heure de la lecture si c'est aujourd'hui, sinon le jour.
+    private func quand(_ d: Date) -> String {
+        Calendar.current.isDate(d, inSameDayAs: maintenant) ? "à \(d.formatted(date: .omitted, time: .shortened))" : "le \(d.formatted(.dateTime.day().month(.abbreviated)))"
     }
 
     private func mot(_ t: String, _ icone: String) -> some View {

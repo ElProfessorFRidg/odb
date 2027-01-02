@@ -21,7 +21,6 @@ extension ReleveComplet.Moment {
 /// Copie brute de tout ce que la voiture sait dire, à des moments choisis, pour comparer et exporter.
 struct RelevesVue: View {
     @Environment(Liaison.self) private var liaison
-    @Environment(Suivi.self) private var suivi
     @State private var fichier: Fichier?
     @State private var erreur = false
     @State private var effacer = false
@@ -30,12 +29,20 @@ struct RelevesVue: View {
         let pris = Set(liaison.releves.map(\.moment))
         ScrollView {
             VStack(spacing: F.s) {
-                Grille {
-                    ForEach(ReleveComplet.Moment.allCases, id: \.self) { m in bouton(m, fait: pris.contains(m)) }
+                // La vitesse s'efface seule quelques secondes après l'arrêt : à vérifier sans attendre autre chose.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let non = liaison.copie == nil ? liaison.empechement() : nil
+                    VStack(spacing: F.s) {
+                        if let non { Raison(non) } else if let e = liaison.echec { Raison(e) }
+                        Grille {
+                            ForEach(ReleveComplet.Moment.allCases, id: \.self) { m in bouton(m, fait: pris.contains(m)) }
+                        }
+                        .disabled(liaison.copie != nil || non != nil)
+                        .opacity(non == nil ? 1 : 0.55)
+                    }
+                    .animation(.snappy, value: non)
+                    .animation(.snappy, value: liaison.echec)
                 }
-                .disabled(liaison.copie != nil || liaison.nom == nil || suivi.enCours != nil || liaison.lecture == .ecoute)
-                if liaison.lecture == .ecoute { Label("Impossible en écoute seule", systemImage: "ear.fill").foregroundStyle(Color(Palette.texte)).frame(maxWidth: .infinity, alignment: .leading).carte(17) }
-                if liaison.copieVide { Label("La voiture ne répond pas", systemImage: "moon.zzz.fill").foregroundStyle(Color(Palette.texte)).frame(maxWidth: .infinity, alignment: .leading).carte(17) }
                 if !liaison.releves.isEmpty {
                     Bloc {
                         ForEach(Array(liaison.releves.enumerated()), id: \.element.id) { i, f in

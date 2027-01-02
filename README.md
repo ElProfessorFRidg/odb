@@ -53,7 +53,7 @@ Tu choisis comment lire la voiture :
 | --- | --- |
 | Écoute seule | Rien. Le boîtier passe en mode silencieux, et l'app s'arrête s'il le refuse. |
 | Sans l'ABS | Des lectures à la batterie, la commande, le moteur et le chargeur. |
-| Tout | Les mêmes, et l'ABS pour la pression des freins et les quatre roues. |
+| Avec l'ABS | Les mêmes, et l'ABS pour la pression des freins et les quatre roues. |
 
 Rien ne quitte l'iPhone, sauf un export que tu lances, ou un résultat que tu envoies à ton propre [labo](labo/README.md). La position ne sert qu'aux trajets et n'entre jamais dans le journal Bluetooth.
 

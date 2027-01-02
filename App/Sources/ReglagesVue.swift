@@ -18,6 +18,7 @@ struct ReglagesVue: View {
     @State private var rapport: RapportPDF?
     @State private var message: String?
     @State private var refusees = false
+    @State private var avecTrajets = false
 
     var body: some View {
         @Bindable var magasin = magasin
@@ -40,8 +41,13 @@ struct ReglagesVue: View {
                         }
                         if liaison.nom != nil {
                             Trait()
-                            Ligne(icone: "ear.fill", nom: "Lecture") {
-                                Picker("Lecture", selection: Binding(get: { liaison.lecture }, set: { liaison.lire($0) })) { ForEach(ModeLecture.allCases, id: \.self) { Text($0.nom).tag($0) } }.labelsHidden()
+                            // Le premier choix se fait sur la page du boîtier, là où ses conséquences sont dites.
+                            if liaison.choixLecture == nil, !liaison.demo {
+                                Button { boitiers = true } label: { Ligne("ear.fill", "Mode de lecture", "À choisir") }
+                            } else {
+                                Ligne(icone: "ear.fill", nom: "Mode de lecture") {
+                                    Picker("Mode de lecture", selection: Binding(get: { liaison.lecture }, set: { liaison.lire($0) })) { ForEach(ModeLecture.allCases, id: \.self) { Text($0.nom).tag($0) } }.labelsHidden()
+                                }
                             }
                             Trait()
                             NavigationLink(value: Destination.releves) { Ligne("square.stack.3d.up.fill", "Relevé complet", liaison.releves.isEmpty ? "" : "\(liaison.releves.count)") }
@@ -55,7 +61,7 @@ struct ReglagesVue: View {
                     Grille(colonnes: 4) {
                         action("doc.richtext.fill", "Rapport", "Rapport PDF") { rapport = RapportPDF(magasin) }
                         action("tablecells.fill", "CSV", "Exporter en CSV") { exporter(csv: true) }
-                        action("externaldrive.fill", "Sauvegarde", "Sauvegarder") { exporter(csv: false) }
+                        action("externaldrive.fill", "Sauvegarde", "Sauvegarder") { if suivi.trajets.isEmpty, suivi.lieux.isEmpty { exporter(csv: false) } else { avecTrajets = true } }
                         action("square.and.arrow.down.fill", "Importer", "Importer") { choixFichier = true }
                     }
                     Bloc {
@@ -100,6 +106,7 @@ struct ReglagesVue: View {
             if case .failure = r { message = "Fichier non enregistré." }
         }
         .fileImporter(isPresented: $choixFichier, allowedContentTypes: [.json, .commaSeparatedText, .plainText], onCompletion: importer)
+        .confirmationDialog("La sauvegarde contient tes trajets et tes lieux.", isPresented: $avecTrajets, titleVisibility: .visible) { Button("Sauvegarder") { exporter(csv: false) } }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} }
         .task {
             refusees = await Notifications.refusees()
@@ -140,7 +147,7 @@ struct ReglagesVue: View {
                     return try tout.json()
                 }.value
                 fichier = Fichier(data: d, type: csv ? .commaSeparatedText : .json)
-            } catch { message = "Export impossible : \(error)" }
+            } catch { message = "Export impossible. L’historique ne s’ouvre pas." }
         }
     }
 
@@ -154,7 +161,7 @@ struct ReglagesVue: View {
             do {
                 let s = try Sauvegarde.lire(d), n = try magasin.importer(s), t = try suivi.importer(s)
                 message = n + t == 0 ? "Rien de nouveau dans cette sauvegarde."
-                    : [n > 0 ? "\(n) mesure\(n > 1 ? "s" : "")" : nil, t > 0 ? "\(t) trajet\(t > 1 ? "s" : "")" : nil].compactMap { $0 }.joined(separator: " et ") + " en plus."
+                    : [n > 0 ? Textes.compte(n, "mesure") : nil, t > 0 ? Textes.compte(t, "trajet") : nil].compactMap { $0 }.joined(separator: " et ") + " en plus."
             } catch { message = "Ce n’est pas une sauvegarde de Volta 208." }
             return
         }
@@ -226,7 +233,7 @@ private struct ImportVue: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { fermer() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Ajouter") {
-                        do { try magasin.importer(csv: r.nouvelles); fini("\(r.nouvelles.count) mesures ajoutées.") } catch { fini("Import impossible : \(error)") }
+                        do { try magasin.importer(csv: r.nouvelles); fini("\(Textes.compte(r.nouvelles.count, "mesure")) ajoutée\(r.nouvelles.count > 1 ? "s" : "").") } catch { fini("Rien n’a été importé. L’historique ne s’ouvre pas.") }
                         fermer()
                     }.fontWeight(.bold).disabled(r.nouvelles.isEmpty)
                 }
@@ -267,7 +274,7 @@ struct SeuilsVue: View {
                     Text("Garantie").font(.large(.headline)).padding(.top, F.s)
                     Reglage(icone: "heart.fill", nom: "Santé", valeur: "\(Textes.nombre(s.garantieSante)) %") { magasin.seuils.garantieSante = borner(s.garantieSante + 5 * $0, 50...90) }
                     Trait()
-                    Reglage(icone: "calendar", nom: "Durée", valeur: "\(s.garantieAnnees) ans") { magasin.seuils.garantieAnnees = Int(borner(Double(s.garantieAnnees) + $0, 1...15)) }
+                    Reglage(icone: "calendar", nom: "Durée", valeur: Textes.compte(s.garantieAnnees, "an")) { magasin.seuils.garantieAnnees = Int(borner(Double(s.garantieAnnees) + $0, 1...15)) }
                     Trait()
                     Reglage(icone: "road.lanes", nom: "Distance", valeur: "\(Textes.nombre(s.garantieKm)) km") { magasin.seuils.garantieKm = borner(s.garantieKm + 10_000 * $0, 50_000...300_000) }
                 }

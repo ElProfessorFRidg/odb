@@ -31,9 +31,10 @@ Pour une mise à jour, installe la nouvelle version par-dessus l'ancienne. Ne su
 
 1. Ouvre Volta 208 et touche **Connecter mon boîtier**.
 2. Accepte le Bluetooth, puis choisis `IOS-Vlink`. Ce choix se fait une seule fois.
-3. Mets le contact (READY) pour lire aussi la grosse batterie. Le relevé part seul et dure quelques secondes.
-4. Accepte les notifications : c'est par là qu'arrivent les alertes.
-5. Si l'app demande « Éteinte depuis 2 h ? », réponds franchement. Seule une tension au repos dit quelque chose de la batterie.
+3. Choisis comment lire la voiture. Avant, l'app ne lui demande rien. Lis d'abord [ce qu'il faut savoir](#avant-de-rouler-avec-le-boîtier-branché).
+4. Mets le contact (READY) pour lire aussi la grosse batterie. Le relevé part seul et dure quelques secondes.
+5. Accepte les notifications : c'est par là qu'arrivent les alertes.
+6. Si l'app demande « Éteinte depuis 2 h ? », réponds franchement. Seule une tension au repos dit quelque chose de la batterie.
 
 L'état du boîtier est le même sur tous les écrans. **En veille** veut dire que l'app l'a libéré après le relevé : il se reconnecte seul, ou dès que tu touches le bouton rond. Pour en changer : Réglages, touche le boîtier.
 
@@ -63,7 +64,7 @@ Si l'app ne s'installe pas ou se ferme à l'ouverture, signe plutôt `Volta208-s
 
 Sur des e-208 et des voitures jumelles, des propriétaires ont vu un boîtier OBD allumer des voyants ou redémarrer les écrans, parfois en roulant. Les cas connus touchent surtout les voitures de 2024 et après. L'ABS est le calculateur le plus souvent cité. Rien ne prouve que la tienne soit à l'abri.
 
-1. Fais les premiers essais garée, et dans cet ordre : **Écoute seule**, puis **Sans l'ABS**, puis **Tout**. Le choix est en bas de **En direct** et dans Réglages, Lecture.
+1. Fais les premiers essais garée, et dans cet ordre : **Écoute seule**, puis **Sans l'ABS**, puis **Avec l'ABS**. Le choix est en bas de **En direct** et dans Réglages, **Mode de lecture**.
 2. Au premier voyant inhabituel, arrête-toi dès que possible, puis retire le boîtier.
 3. Retire-le aussi quand la voiture reste garée longtemps.
 
@@ -80,7 +81,7 @@ Voiture arrêtée, contact mis : Réglages, **Relevé complet**.
 
 ## Labo
 
-Voiture à l'arrêt, contact mis : Réglages, **Labo**, **Lancer**. L'app écoute tout ce que la voiture diffuse, lit les codes permis, puis demande une action (frein, feux, volant…) et recommence. Touche **Passer** pour sauter une étape.
+Voiture à l'arrêt, contact mis : Réglages, **Labo**, **Lancer**. L'app écoute tout ce que la voiture diffuse, lit les codes permis, puis demande une action (frein, feux, volant…) et recommence. Compte 12 minutes. Touche **Passer** pour sauter une étape.
 
 À la fin, **Envoyer** dépose le résultat sur ton serveur. Rien ne part avant. Sans réseau, le résultat attend sur l'iPhone.
 
@@ -89,6 +90,7 @@ Voiture à l'arrêt, contact mis : Réglages, **Labo**, **Lancer**. L'app écout
 | L'app affiche | À faire |
 | --- | --- |
 | Rebranche le boîtier | Il dort. Débranche-le, rebranche-le, touche Réessayer. |
+| Approche-toi, ou rebranche le boîtier | L'iPhone ne le voit pas. Il dort peut-être : débranche-le, rebranche-le, touche Réessayer. |
 | Mets le contact | La voiture ne répond pas quand elle dort. Mets READY, puis Réessayer. |
 | Cette voiture ne diffuse rien ici | L'écoute seule n'y marche pas. Essaie **Sans l'ABS**, garée. |
 | Bluetooth refusé | Touche Autoriser, active Bluetooth pour Volta 208. |

@@ -59,6 +59,7 @@ final class Suivi: NSObject {
     private(set) var gps = false
     private(set) var enCours: Trajet?
     private(set) var vitesse: Double?
+    @ObservationIgnored private var dateVitesse: Date?
     /// Le plus récent en premier.
     private(set) var trajets: [Trajet] = []
     private(set) var lieux: [Lieu] = []
@@ -96,6 +97,7 @@ final class Suivi: NSObject {
             self?.enregistreur.energie($0)
             self?.derniereLecture = $0
         }
+        liaison.surReleve = { [weak self] in self?.publier() }
         if reglages.actifs, !magasin.demo { demarrer() }
         if reglages.actifs || !trajets.isEmpty { chargerCommunes() }
         completer()
@@ -249,7 +251,7 @@ final class Suivi: NSObject {
 
     /// À l'ouverture, une seule position suffit à voir si un trajet a commencé sans réveiller l'app.
     func premierPlan(_ oui: Bool) {
-        guard oui else { sauver(); return }
+        guard oui else { sauver(); publier(); return }
         guard actif, let g = gestionnaire else { return }
         demarrer()
         publier()
@@ -315,7 +317,7 @@ final class Suivi: NSObject {
     private func allumer(_ oui: Bool) {
         guard gps != oui else { return }
         gps = oui
-        vitesse = nil
+        (vitesse, dateVitesse) = (nil, nil)
         liaison.suivre(oui)
         battement?.cancel()
         guard let g = gestionnaire else { return }
@@ -345,6 +347,8 @@ final class Suivi: NSObject {
     }
 
     private func battre() {
+        // Dans un tunnel, la dernière vitesse ne dit plus rien.
+        if let d = dateVitesse, Date().timeIntervalSince(d) > 30 { (vitesse, dateVitesse) = (nil, nil) }
         envoyer(.carplay(AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }))
         envoyer(.battement)
     }
@@ -390,7 +394,9 @@ final class Suivi: NSObject {
     func publier() {
         guard !magasin.demo else { return }
         let c = magasin.derniere(.charge), a = Affichage12V(magasin.bilan)
-        Resume(charge: c?.valeur, dateCharge: c?.date, mot12V: a == .inconnu ? nil : a.mot, trajetEnCours: enCours != nil, actif: actif).ecrire()
+        // « En charge » ne vaut que quelques minutes : le widget ne le dit pas.
+        let repos = a == .inconnu || a == .enCharge ? nil : magasin.bilan.derniereAuRepos?.date
+        Resume(charge: c?.valeur, dateCharge: c?.date, mot12V: repos == nil ? nil : a.mot, finMot: repos?.addingTimeInterval(magasin.seuils.joursInconnu), trajetEnCours: enCours != nil, actif: actif).ecrire()
     }
 
     func terminer() { envoyer(.terminer) }
@@ -452,7 +458,11 @@ final class Suivi: NSObject {
         withAnimation(.snappy) { remplacer([x, y], par: [x.fusionner(y)], "Trajets fusionnés") }
     }
 
-    func couper(_ c: TrajetComplet, _ parts: (TrajetComplet, TrajetComplet)) {
+    func couper(_ c: TrajetComplet, a date: Date) {
+        // « Pro » ou « Oui » ont pu être choisis depuis que les points ont été lus.
+        var c = c
+        c.trajet = trajets.first { $0.id == c.trajet.id } ?? c.trajet
+        guard let parts = c.couper(a: date) else { return }
         withAnimation(.snappy) { remplacer([c], par: [parts.0, parts.1], "Trajet coupé") }
     }
 
@@ -492,11 +502,15 @@ final class Suivi: NSObject {
 
     func toutEffacer() {
         if enCours != nil { envoyer(.terminer) }
+        // Le GPS peut chercher un trajet qui n'a pas encore commencé. Son arrêt note une dernière position : elle part aussi.
+        allumer(false)
         try? magasin.base.effacerTousLesTrajets()
         enregistreur.oublier()
+        try? magasin.base.oublier("ancre")
         reprise = nil
         relire()
         surveiller()
+        publier()
     }
 
     /// Le nom choisi par l'utilisateur, sinon la commune, cherchée dans la liste de l'app.
@@ -529,7 +543,7 @@ extension Suivi: @preconcurrency CLLocationManagerDelegate {
         // Une position gardée en mémoire par iOS daterait d'avant le départ.
         for x in l where x.timestamp >= gpsDepuis.addingTimeInterval(-3) {
             if x.speed >= 0 {
-                vitesse = x.speed
+                (vitesse, dateVitesse) = (x.speed, x.timestamp)
                 liaison.vitesseGPS(x.speed)
             }
             envoyer(.position(PointGPS(date: x.timestamp, position: Position(x.coordinate), vitesse: x.speed >= 0 ? x.speed : nil,

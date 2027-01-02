@@ -14,9 +14,10 @@ public struct Journal: Codable, Sendable {
     }
 
     /// Un numéro de série de véhicule fait 17 caractères. L'app n'en demande jamais, mais un boîtier bavard ne doit pas en laisser un ici.
-    /// Les identifiants Bluetooth sont masqués aussi.
+    /// La voiture le diffuse aussi, en octets, dans quelques trames jamais demandées : un boîtier qui ignore ses filtres pourrait les rendre. Les identifiants Bluetooth sont masqués de même.
     static func masquer(_ t: String) -> String {
         t.replacingOccurrences(of: "\\b[A-HJ-NPR-Z0-9]{17}\\b", with: "[numéro masqué]", options: .regularExpression)
+            .replacingOccurrences(of: "(^|[^0-9A-Fa-f] ?)(\(CommandeELM.tramesInterdites.joined(separator: "|"))) ?([0-9A-Fa-f]{2} ?)+", with: "$1$2 [masqué] ", options: .regularExpression)
             .replacingOccurrences(of: "[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}", with: "[identifiant masqué]", options: .regularExpression)
     }
 

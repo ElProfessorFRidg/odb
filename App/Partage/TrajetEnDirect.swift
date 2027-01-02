@@ -43,8 +43,16 @@ struct TrajetEnDirect: ActivityAttributes {
         var duree: TimeInterval?
         var fini: Bool { duree != nil }
 
+        /// L'app ne donne plus de nouvelles : la dernière vitesse serait trompeuse.
+        func sansNouvelles(_ oui: Bool) -> ContentState {
+            var e = self
+            if oui { (e.vitesse, e.puissance) = (nil, nil) }
+            return e
+        }
+
         /// Les valeurs choisies. Sans le boîtier, la durée puis la distance prennent la place de ce qu'il ne dit pas.
         func affichees(_ choix: [ValeurDirect]) -> [ValeurDirect] {
+            if fini { return [.distance, .duree] }
             func connue(_ v: ValeurDirect) -> Bool { v == .puissance ? puissance != nil : v == .charge ? charge != nil : true }
             var r = choix.filter(connue)
             for v in [ValeurDirect.duree, .distance] where r.count < choix.count && !r.contains(v) { r.append(v) }
