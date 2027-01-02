@@ -104,14 +104,14 @@ struct BarreOnglets: View {
     }
 }
 
-/// La dernière suppression se reprend pendant 13 secondes, sur tous les onglets.
+/// Le dernier changement se reprend pendant 13 secondes, sur tous les onglets.
 struct Annulation: View {
     @Environment(Magasin.self) private var magasin
     @Environment(Suivi.self) private var suivi
 
     var body: some View {
-        if let t = suivi.supprime {
-            barre("Trajet supprimé", t.id, suivi.annulerSuppression, suivi.oublierSuppression)
+        if let r = suivi.reprise {
+            barre(r.texte, r.id, suivi.annuler, suivi.oublierReprise)
         } else if let m = magasin.supprimee {
             barre("Mesure supprimée", m.id, magasin.annulerSuppression, magasin.oublierSuppression)
         }

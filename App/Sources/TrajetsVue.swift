@@ -52,24 +52,28 @@ struct LigneTrajet: View {
         d {
             Vignette(trace: trajet.trace).frame(width: seul ? 45 : F.xl, height: seul ? 45 : F.xl)
             VStack(alignment: .leading, spacing: 2) {
-                Text(titre ?? trajet.horaires).fontWeight(.semibold).foregroundStyle(Color(Palette.texte)).lineLimit(2).minimumScaleFactor(0.8)
-                HStack(spacing: F.xxs) {
-                    if trajet.debutManque || trajet.finManquee { Image(systemName: "scissors").accessibilityLabel(trajet.debutManque ? "Début manqué" : "Fin manquée") }
-                    Text(titre == nil ? Textes.duree(trajet.duree) : trajet.horaires).lineLimit(1).minimumScaleFactor(0.8)
+                Text(titre ?? trajet.horaires).font(.body.weight(.semibold)).foregroundStyle(Color(Palette.texte)).lineLimit(2).minimumScaleFactor(0.8)
+                if titre != nil { Text(trajet.horaires).lineLimit(1).minimumScaleFactor(0.8) }
+                if !seul {
+                    HStack(spacing: F.xs) {
+                        Text(Textes.duree(trajet.duree))
+                        if let c = trajet.bilan.consommation { Text("\(Textes.consommation(c)) kWh/100 km") }
+                        if trajet.debutManque || trajet.finManquee { Text(trajet.debutManque ? "début manqué" : "fin manquée").foregroundStyle(Color(Affichage12V.surveiller.encre)) }
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.8)
                 }
-                .font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
+            .font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             if !taille.isAccessibilitySize { Spacer(minLength: 0) }
-            VStack(alignment: taille.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+            VStack(alignment: taille.isAccessibilitySize ? .leading : .trailing, spacing: F.xxs) {
                 Valeur(texte: Textes.distance(trajet.bilan.distance), police: .large(.headline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))
-                if titre != nil { Text(Textes.duree(trajet.duree)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) }
+                if seul { Text(Textes.duree(trajet.duree)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) } else if trajet.usage == .pro { Text("Pro").font(.caption.weight(.bold)).foregroundStyle(Color(Palette.marque)) }
             }
             .layoutPriority(1)
             if seul, !taille.isAccessibilitySize { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true) }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("trajet")
     }
 }
 
@@ -77,10 +81,12 @@ struct LigneTrajet: View {
 struct QuestionTrajet: View {
     @Environment(Suivi.self) private var suivi
     let trajet: Trajet
+    /// Dans le carnet et sur la page du trajet, le rappeler serait de trop.
+    var seule = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: F.s) {
-            LigneTrajet(trajet: trajet)
+            if !seule { NavigationLink(value: Destination.trajet(trajet.id)) { LigneTrajet(trajet: trajet) }.buttonStyle(Pression()) }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: F.xs) { question; Spacer(minLength: 0); boutons(court: true) }
                 VStack(alignment: .leading, spacing: F.s) { question; HStack(spacing: F.xs) { boutons(court: false) } }
@@ -181,6 +187,7 @@ struct CarnetVue: View {
                     Vide(icone: "point.topleft.down.to.point.bottomright.curvepath.fill", texte: "Aucun trajet")
                     if !suivi.actif { Button("Activer les trajets") { Task { await suivi.activer() } }.buttonStyle(BoutonPlein()) }
                 }
+                if !suivi.trajets.isEmpty { TotauxVue(trajets: suivi.trajets) }
             }
             .listRowInsets(EdgeInsets(top: F.xxs, leading: F.s, bottom: F.xs, trailing: F.s))
             .listRowSeparator(.hidden)
@@ -188,8 +195,11 @@ struct CarnetVue: View {
             ForEach(parMois, id: \.mois) { bloc in
                 Section {
                     ForEach(bloc.trajets) { t in
-                        Group { if t.verdict == .aConfirmer { QuestionTrajet(trajet: t).padding(.vertical, F.xs) } else { LigneTrajet(trajet: t) } }
+                        NavigationLink(value: Destination.trajet(t.id)) { LigneTrajet(trajet: t) }
+                            .accessibilityIdentifier("trajet")
                             .swipeActions { Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { suivi.supprimer(t) } } }
+                            .listRowSeparator(t.verdict == .aConfirmer ? .hidden : .automatic, edges: .bottom)
+                        if t.verdict == .aConfirmer { QuestionTrajet(trajet: t, seule: true).padding(.bottom, F.xs) }
                     }
                 } header: {
                     let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
@@ -215,6 +225,80 @@ struct CarnetVue: View {
     }
 }
 
+/// Les totaux de la période choisie. Toucher une barre montre une autre période.
+private struct TotauxVue: View {
+    let trajets: [Trajet]
+    @State private var pas = Total.Pas.mois
+    @State private var choisi: Date?
+    @Environment(\.dynamicTypeSize) private var taille
+
+    var body: some View {
+        let l = Total.derniers(pas == .semaine ? 8 : pas == .mois ? 12 : 5, pas, trajets)
+        let t = l.first { $0.debut == choisi } ?? l.last
+        VStack(alignment: .leading, spacing: F.s) {
+            if let t {
+                let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                d {
+                    Valeur(texte: Textes.distance(t.distance), police: .large(.largeTitle), unite: .large(.title3)).contentTransition(.numericText()).foregroundStyle(Color(Palette.texte))
+                    if !taille.isAccessibilitySize { Spacer(minLength: F.xs) }
+                    Text(nom(t.debut)).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                ViewThatFits(in: .horizontal) { HStack(spacing: F.xxs) { puces(t) }; VStack(alignment: .leading, spacing: F.xxs) { puces(t) } }
+                barres(l, t)
+            }
+            Pastilles(titre: "Totaux", choix: [(.semaine, "Semaine"), (.mois, "Mois"), (.annee, "Année")], valeur: $pas)
+        }
+        .onChange(of: pas) { choisi = nil }
+        .sensoryFeedback(.selection, trigger: t?.debut)
+        .carte(17)
+    }
+
+    @ViewBuilder private func puces(_ t: Total) -> some View {
+        Puce(texte: "\(t.nombre)", icone: "car.fill").accessibilityLabel("\(t.nombre) trajets")
+        Puce(texte: Textes.duree(t.duree), icone: "clock.fill")
+        Puce(texte: t.consommation.map { Textes.consommation($0) + " kWh/100" } ?? "–", icone: "bolt.fill")
+        if t.distancePro > 0 { Puce(texte: Textes.distance(t.distancePro), icone: "briefcase.fill").accessibilityLabel("Dont \(Textes.distance(t.distancePro)) pro") }
+    }
+
+    private func barres(_ l: [Total], _ t: Total) -> some View {
+        let haut = max(l.map(\.distance).max() ?? 0, 1)
+        return HStack(alignment: .bottom, spacing: F.xxs) {
+            ForEach(l) { x in
+                let actif = x.debut == t.debut
+                Button { withAnimation(.snappy(duration: 0.3)) { choisi = x.debut } } label: {
+                    VStack(spacing: F.xxs) {
+                        Spacer(minLength: 0)
+                        UnevenRoundedRectangle(topLeadingRadius: F.xxs, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: F.xxs, style: .continuous)
+                            .fill(Color(actif ? Palette.marqueVive : Palette.relief)).frame(height: max(3, 72 * x.distance / haut))
+                        Text(court(x.debut)).font(.caption2.weight(actif ? .bold : .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                            .foregroundStyle(Color(actif ? Palette.texte : Palette.texteDoux)).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 97).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(nom(x.debut)).accessibilityValue(Textes.distance(x.distance)).accessibilityAddTraits(actif ? .isSelected : [])
+            }
+        }
+        .animation(.smooth(duration: 0.35), value: pas)
+    }
+
+    private func nom(_ d: Date) -> String {
+        switch pas {
+        case .semaine: "semaine du \(d.formatted(.dateTime.day().month(.abbreviated)))"
+        case .mois: d.formatted(.dateTime.month(.wide).year())
+        case .annee: d.formatted(.dateTime.year())
+        }
+    }
+
+    private func court(_ d: Date) -> String {
+        switch pas {
+        case .semaine: d.formatted(.dateTime.day().month(.defaultDigits))
+        case .mois: d.formatted(.dateTime.month(.narrow))
+        case .annee: d.formatted(.dateTime.year())
+        }
+    }
+}
+
 // MARK: Réglages
 
 struct ReglagesTrajetsVue: View {
@@ -222,6 +306,8 @@ struct ReglagesTrajetsVue: View {
     @Environment(\.openURL) private var ouvrir
     @State private var effacer = false
     @State private var enCours = false
+    @State private var lieu: Lieu?
+    @State private var nom = ""
     /// Une durée plus courte, qui effacerait des trajets.
     @State private var plusCourte: ReglagesTrajets.Conservation?
 
@@ -236,6 +322,15 @@ struct ReglagesTrajetsVue: View {
                 if suivi.bloque, !enCours { AccesPosition() }
                 if suivi.actif, suivi.mouvementRefuse {
                     Bloc { Button { if let u = URL(string: UIApplication.openSettingsURLString) { ouvrir(u) } } label: { Ligne("figure.walk", "Mouvements refusés", "Autoriser") }.buttonStyle(.plain) }
+                }
+                if !suivi.lieux.isEmpty {
+                    Bloc {
+                        ForEach(suivi.lieux) { l in
+                            if l.id != suivi.lieux.first?.id { Trait() }
+                            let n = suivi.trajets.count { t in [t.depart, t.arrivee].contains { suivi.lieux.lieu(en: $0)?.id == l.id } }
+                            Button { nom = l.nom; lieu = l } label: { Ligne("mappin", l.nom, "\(n) trajet\(n > 1 ? "s" : "")") }.buttonStyle(.plain)
+                        }
+                    }
                 }
                 Bloc {
                     Menu {
@@ -253,6 +348,12 @@ struct ReglagesTrajetsVue: View {
             .animation(.snappy, value: suivi.acces)
         }
         .ecran("Trajets")
+        .alert("Lieu", isPresented: Binding(get: { lieu != nil }, set: { if !$0 { lieu = nil } }), presenting: lieu) { l in
+            TextField(l.nom, text: $nom)
+            Button("Enregistrer") { suivi.nommer(l.position, nom.isEmpty ? l.nom : nom) }
+            Button("Supprimer", role: .destructive) { suivi.nommer(l.position, "") }
+            Button("Annuler", role: .cancel) {}
+        }
         .confirmationDialog("Effacer les \(plusCourte.map(concernes) ?? 0) trajets plus anciens ?", isPresented: Binding(get: { plusCourte != nil }, set: { if !$0 { plusCourte = nil } }),
                             titleVisibility: .visible, presenting: plusCourte) { c in
             Button("Effacer", role: .destructive) { withAnimation { suivi.garder(c) } }

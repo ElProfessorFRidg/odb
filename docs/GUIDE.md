@@ -37,6 +37,14 @@ Pour une mise à jour, installe la nouvelle version par-dessus l'ancienne. Ne su
 
 Le meilleur moment pour juger la 12 V est le matin, avant d'ouvrir la voiture. Il faut 14 jours de relevés pour que la tendance apparaisse.
 
+## 4. Activer les trajets
+
+1. Réglages, **Trajets**, active **Trajets automatiques**.
+2. À la question d'iOS, choisis « Autoriser lorsque l'app est active », puis « Toujours autoriser ». Sans « Toujours », un trajet ne démarre pas iPhone verrouillé.
+3. Accepte l'activité physique : elle écarte le vélo, la marche et le train.
+
+Ensuite, rien à faire. Après un redémarrage, déverrouille l'iPhone une fois. Ne ferme pas l'app en la balayant vers le haut : iOS peut alors cesser de la réveiller.
+
 ## Si ça coince
 
 | L'app affiche | À faire |
@@ -44,6 +52,8 @@ Le meilleur moment pour juger la 12 V est le matin, avant d'ouvrir la voiture. I
 | Rebranche le boîtier | Il dort. Débranche-le, rebranche-le, touche Réessayer. |
 | Mets le contact | La voiture ne répond pas quand elle dort. Mets READY, puis Réessayer. |
 | Bluetooth refusé | Touche Autoriser, active Bluetooth pour Volta 208. |
+| Position refusée | Touche Autoriser, puis Position, Toujours. |
+| Début manqué | iOS a réveillé l'app trop tard. Le trajet commence au premier point sûr. |
 | Aucun relevé automatique | Ouvre l'app une fois. Après une fermeture en la balayant vers le haut, ou un Bluetooth coupé, iOS ne la réveille plus tant que tu ne l'as pas rouverte. |
 
 **Si un écran de la voiture se comporte bizarrement, débrancher le boîtier.** L'app ne fait que lire et ne touche à aucun réglage de la voiture. Ne la consulte pas en conduisant.

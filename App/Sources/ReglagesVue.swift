@@ -68,7 +68,7 @@ struct ReglagesVue: View {
                         Trait()
                         NavigationLink(value: Destination.diagnostic) { Ligne("waveform.path.ecg", "Diagnostic") }
                     }
-                    Text("Volta 208 \(Self.version)\nFormules : EscoEvObdScanner, Esa Pelttari, CC BY 4.0")
+                    Text("Volta 208 \(Self.version)\nFormules : EscoEvObdScanner, Esa Pelttari. Communes : GeoNames. CC BY 4.0")
                         .font(.footnote).multilineTextAlignment(.center).foregroundStyle(Color(Palette.texteDoux))
                 }
                 .buttonStyle(.plain)
@@ -111,11 +111,22 @@ struct ReglagesVue: View {
         return "\(i?["CFBundleShortVersionString"] ?? "") (\(i?["CFBundleVersion"] ?? ""))"
     }
 
+    /// Une année de trajets pèse lourd : le fichier se prépare à côté, l'écran reste libre.
     private func exporter(csv: Bool) {
-        do {
-            let s = try magasin.sauvegarde()
-            fichier = csv ? Fichier(data: Data(s.csv().utf8), type: .commaSeparatedText) : Fichier(data: try s.json(), type: .json)
-        } catch { message = "Export impossible : \(error)" }
+        let base = magasin.base
+        Task {
+            do {
+                let s = try magasin.sauvegarde()
+                let d = try await Task.detached(priority: .userInitiated) { () throws -> Data in
+                    if csv { return Data(s.csv().utf8) }
+                    var tout = s
+                    tout.trajets = try base.trajets().map { try base.complet($0) }
+                    tout.lieux = try base.lieux()
+                    return try tout.json()
+                }.value
+                fichier = Fichier(data: d, type: csv ? .commaSeparatedText : .json)
+            } catch { message = "Export impossible : \(error)" }
+        }
     }
 
     /// Une sauvegarde de l'app en JSON, ou un CSV de Car Scanner.
@@ -126,8 +137,9 @@ struct ReglagesVue: View {
         guard let d = try? Data(contentsOf: url) else { message = "Fichier illisible."; return }
         if url.pathExtension.lowercased() == "json" {
             do {
-                let n = try magasin.importer(Sauvegarde.lire(d))
-                message = n == 0 ? "Rien de nouveau dans cette sauvegarde." : "\(n) mesures ajoutées."
+                let s = try Sauvegarde.lire(d), n = try magasin.importer(s), t = try suivi.importer(s)
+                message = n + t == 0 ? "Rien de nouveau dans cette sauvegarde."
+                    : [n > 0 ? "\(n) mesure\(n > 1 ? "s" : "")" : nil, t > 0 ? "\(t) trajet\(t > 1 ? "s" : "")" : nil].compactMap { $0 }.joined(separator: " et ") + " en plus."
             } catch { message = "Ce n’est pas une sauvegarde de Volta 208." }
             return
         }
@@ -139,7 +151,7 @@ struct ReglagesVue: View {
 }
 
 struct Fichier: FileDocument {
-    static let readableContentTypes: [UTType] = [.json, .commaSeparatedText]
+    static let readableContentTypes: [UTType] = [.json, .commaSeparatedText, .gpx]
     let data: Data
     let type: UTType
     init(data: Data, type: UTType) { (self.data, self.type) = (data, type) }

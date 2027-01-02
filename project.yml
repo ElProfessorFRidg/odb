@@ -47,6 +47,13 @@ targets:
         NSLocationWhenInUseUsageDescription: Volta 208 enregistre la carte, la vitesse et la distance de tes trajets. Ils restent sur l'iPhone.
         NSLocationAlwaysAndWhenInUseUsageDescription: « Toujours » laisse un trajet démarrer seul, iPhone verrouillé. Tes trajets restent sur l'iPhone.
         NSMotionUsageDescription: Volta 208 distingue la voiture de la marche, du vélo et du train.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: Trace GPS
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: [application/gpx+xml]
         # iOS peut réveiller l'app quand le boîtier répond, et la laisse suivre un trajet iPhone verrouillé.
         UIBackgroundModes: [bluetooth-central, location]
     settings:

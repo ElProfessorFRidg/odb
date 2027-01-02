@@ -7,9 +7,10 @@ struct HistoriqueVue: View {
     @Environment(Suivi.self) private var suivi
     @State private var choix: Page?
     @State private var saisie = false
+    @State private var exporter = false
 
     /// Le carnet d'abord, dès que les trajets sont activés.
-    private var page: Page { choix ?? (suivi.actif && ![.historique, .historiquePack].contains(appli.options.ecran) || appli.options.ecran == .trajets ? .trajets : .batteries) }
+    private var page: Page { choix ?? (suivi.actif && ![.historique, .historiquePack].contains(appli.options.ecran) || [.trajets, .exportTrajets].contains(appli.options.ecran) ? .trajets : .batteries) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,7 +18,11 @@ struct HistoriqueVue: View {
                 titre("Trajets", .trajets)
                 titre("Batteries", .batteries)
                 Spacer(minLength: 0)
-                if page == .batteries { BoutonRond(icone: "plus", nom: "Ajouter") { saisie = true }.surface(Capsule()).transition(.scale.combined(with: .opacity)) }
+                if page == .batteries {
+                    BoutonRond(icone: "plus", nom: "Ajouter") { saisie = true }.surface(Capsule()).transition(.scale.combined(with: .opacity))
+                } else if !suivi.trajets.isEmpty {
+                    BoutonRond(icone: "square.and.arrow.up", nom: "Exporter les trajets") { exporter = true }.surface(Capsule()).transition(.scale.combined(with: .opacity))
+                }
             }
             .frame(minHeight: F.xl)
             .padding(.leading, F.m).padding(.trailing, F.s).padding(.vertical, F.xxs)
@@ -26,6 +31,8 @@ struct HistoriqueVue: View {
         }
         .background(Color(Palette.fond))
         .sheet(isPresented: $saisie) { SaisieVue() }
+        .sheet(isPresented: $exporter) { ExportTrajetsVue() }
+        .task { if appli.options.ecran == .exportTrajets { exporter = true } }
     }
 
     /// Deux titres côte à côte : celui de la page est allumé.

@@ -51,6 +51,7 @@ captures() {
     for E in accueil trajets reglagesTrajets detail12V detailPack historique historiquePack saisie reglages seuils; do capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
     ATTENTE=8 capture "direct-$A" -demo bonne -ecran direct -apparence $A
     for D in faible aConfirmer vide; do capture "etat-$D-$A" -demo $D -apparence $A; done
+    for E in trajet couper exportTrajets; do ATTENTE=6 capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
     capture "trajet-enCours-$A" -demo bonne -trajet enCours -apparence $A
     capture "trajet-aConfirmer-$A" -demo bonne -trajet aConfirmer -ecran trajets -apparence $A
     capture "boitier-endormi-$A" -demo bonne -etat endormi -apparence $A
@@ -62,7 +63,7 @@ captures() {
   for B in aucun recherche lecture horsDePortee bluetoothCoupe autorisationRefusee voitureMuette; do capture "boitier-$B-sombre" -demo bonne -etat $B -apparence sombre; done
   for G in extra-extra-extra-large accessibility-extra-large; do
     xcrun simctl ui "$T" content_size $G
-    for E in accueil trajets reglagesTrajets detail12V detailPack historique saisie reglages; do ATTENTE=5 capture "texte-$G-$E" -demo bonne -ecran $E -apparence sombre; done
+    for E in accueil trajets trajet reglagesTrajets detail12V detailPack historique saisie reglages; do ATTENTE=5 capture "texte-$G-$E" -demo bonne -ecran $E -apparence sombre; done
   done
   xcrun simctl ui "$T" content_size large
   etape "$(ls "$S" | wc -l | tr -d ' ') captures"
@@ -100,11 +101,12 @@ apercu() {
   ATTENTE=13 capture accueil-sombre -demo bonne -apparence sombre
   for E in trajets reglagesTrajets detail12V detailPack historique reglages direct; do capture "$E-sombre" -demo bonne -ecran $E -apparence sombre; done
   for E in enCours aConfirmer; do capture "trajet-$E-sombre" -demo bonne -trajet $E -apparence sombre; done
-  for E in accueil trajets detail12V; do capture "$E-clair" -demo bonne -ecran $E -apparence clair; done
+  for E in trajet couper exportTrajets; do ATTENTE=6 capture "$E-sombre" -demo bonne -ecran $E -apparence sombre; done
+  for E in accueil trajets trajet detail12V; do ATTENTE=5 capture "$E-clair" -demo bonne -ecran $E -apparence clair; done
   for D in surveiller faible aConfirmer vide enCharge anciennes; do capture "etat-$D-sombre" -demo $D -apparence sombre; done
   for B in lecture endormi; do capture "boitier-$B-sombre" -demo bonne -etat $B -apparence sombre; done
   xcrun simctl ui "$T" content_size accessibility-extra-large
-  for E in accueil trajets; do capture texte-$E -demo bonne -ecran $E -apparence sombre; done
+  for E in accueil trajets trajet; do capture texte-$E -demo bonne -ecran $E -apparence sombre; done
   xcrun simctl ui "$T" content_size large
   filmer lancement lancement
   filmer direct lancement -ecran direct

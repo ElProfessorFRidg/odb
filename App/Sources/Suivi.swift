@@ -38,7 +38,6 @@ final class Suivi: NSObject {
     @ObservationIgnored private var session: Any?
     @ObservationIgnored private var battement: Task<Void, Never>?
     @ObservationIgnored private var gpsDepuis = Date.distantPast
-    @ObservationIgnored private var demandeToujours = false
 
     private(set) var reglages = ReglagesTrajets()
     private(set) var acces = Acces.aDemander
@@ -49,7 +48,18 @@ final class Suivi: NSObject {
     /// Le plus récent en premier.
     private(set) var trajets: [Trajet] = []
     private(set) var lieux: [Lieu] = []
-    private(set) var supprime: Trajet?
+    /// Le dernier changement du carnet, tant qu'il peut se reprendre.
+    private(set) var reprise: Reprise?
+    private(set) var communes: Communes?
+
+    struct Reprise: Identifiable {
+        let id = UUID()
+        let texte: String
+        let annuler: () -> Void
+        var oublier: () -> Void = {}
+    }
+
+    var base: Base { magasin.base }
 
     init(_ magasin: Magasin, _ liaison: Liaison) {
         (self.magasin, self.liaison) = (magasin, liaison)
@@ -70,6 +80,15 @@ final class Suivi: NSObject {
         liaison.surVoiture = { [weak self] in self?.envoyer(.boitier(allumee: $0)) }
         liaison.surEnergie = { [weak self] in self?.enregistreur.energie($0) }
         if reglages.actifs, !magasin.demo { demarrer() }
+        if reglages.actifs || !trajets.isEmpty { chargerCommunes() }
+    }
+
+    private func chargerCommunes() {
+        guard communes == nil, let u = Bundle.main.url(forResource: "communes", withExtension: "txt") else { return }
+        Task {
+            let c = await Task.detached(priority: .userInitiated) { (try? Data(contentsOf: u)).map { Communes($0) } }.value
+            withAnimation(.smooth) { communes = c }
+        }
     }
 
     var actif: Bool { reglages.actifs }
@@ -104,6 +123,7 @@ final class Suivi: NSObject {
         reglages.actifs = true
         try? magasin.base.ecrire("trajets", reglages)
         guard !magasin.demo else { return }
+        chargerCommunes()
         demarrer()
         guard let g = gestionnaire else { return }
         if g.authorizationStatus == .notDetermined {
@@ -138,7 +158,7 @@ final class Suivi: NSObject {
         reglages.conservation = c
         try? magasin.base.ecrire("trajets", reglages)
         try? magasin.base.purgerTrajets(avant: c.limite)
-        supprime = nil
+        reprise = nil
         relire()
     }
 
@@ -314,7 +334,6 @@ final class Suivi: NSObject {
         if t?.id != enCours?.id { withAnimation(.snappy) { enCours = t } } else { enCours = t }
     }
 
-    func demarrer(_ origine: Trajet.Origine) { envoyer(.demarrer(origine)) }
     func terminer() { envoyer(.terminer) }
     func sauver() { enregistreur.sauver() }
 
@@ -334,35 +353,86 @@ final class Suivi: NSObject {
     }
 
     func supprimer(_ t: Trajet) {
-        oublierSuppression()
-        try? magasin.base.supprimerTrajet(t.id)
+        retenir(nil)
+        try? base.supprimerTrajet(t.id)
         trajets.removeAll { $0.id == t.id }
-        supprime = t
+        retenir(Reprise(texte: "Trajet supprimé", annuler: { [weak self] in try? self?.base.supprimerTrajet(t.id, false) }, oublier: { [weak self] in try? self?.base.effacerTrajet(t.id) }))
     }
 
-    func annulerSuppression() {
-        guard let t = supprime else { return }
-        supprime = nil
-        try? magasin.base.supprimerTrajet(t.id, false)
+    /// Un seul changement se reprend à la fois : le précédent devient définitif.
+    private func retenir(_ r: Reprise?) {
+        reprise?.oublier()
+        reprise = r
+    }
+
+    func annuler() {
+        reprise?.annuler()
+        reprise = nil
         relire()
     }
 
-    func oublierSuppression() {
-        guard let t = supprime else { return }
-        supprime = nil
-        try? magasin.base.effacerTrajet(t.id)
+    func oublierReprise() { retenir(nil) }
+
+    private func remplacer(_ anciens: [TrajetComplet], par nouveaux: [TrajetComplet], _ texte: String) {
+        func echanger(_ a: [TrajetComplet], _ b: [TrajetComplet]) throws { try base.remplacer(a.map(\.trajet.id), par: b.map { ($0.trajet, $0.points, $0.energies) }) }
+        guard (try? echanger(anciens, nouveaux)) != nil else { return }
+        relire()
+        retenir(Reprise(texte: texte, annuler: { try? echanger(nouveaux, anciens) }))
+    }
+
+    func fusionner(_ a: Trajet, _ b: Trajet) {
+        guard let x = try? base.complet(a), let y = try? base.complet(b) else { return }
+        withAnimation(.snappy) { remplacer([x, y], par: [x.fusionner(y)], "Trajets fusionnés") }
+    }
+
+    func couper(_ c: TrajetComplet, _ parts: (TrajetComplet, TrajetComplet)) {
+        withAnimation(.snappy) { remplacer([c], par: [parts.0, parts.1], "Trajet coupé") }
+    }
+
+    /// Les trajets juste avant et juste après, le même jour : les seuls qu'on a une raison de réunir.
+    func voisins(_ t: Trajet) -> (avant: Trajet?, apres: Trajet?) {
+        guard let i = trajets.firstIndex(where: { $0.id == t.id }) else { return (nil, nil) }
+        func proche(_ a: Trajet, _ b: Trajet) -> Bool { b.debut.timeIntervalSince(a.fin ?? a.debut) < 6 * 3600 }
+        return (i + 1 < trajets.count && proche(trajets[i + 1], t) ? trajets[i + 1] : nil, i > 0 && proche(t, trajets[i - 1]) ? trajets[i - 1] : nil)
+    }
+
+    func complet(_ t: Trajet) async -> TrajetComplet? {
+        let b = base
+        return await Task.detached(priority: .userInitiated) { try? b.complet(t) }.value
+    }
+
+    /// Ceux d'une sauvegarde qui ne sont pas déjà là.
+    func importer(_ s: Sauvegarde) throws -> Int {
+        let connus = Set(trajets.map(\.id)), nouveaux = (s.trajets ?? []).filter { !connus.contains($0.trajet.id) }
+        try base.remplacer([], par: nouveaux.map { ($0.trajet, $0.points, $0.energies) })
+        for l in s.lieux ?? [] { try base.enregistrer(l) }
+        relire()
+        if !trajets.isEmpty { chargerCommunes() }
+        return nouveaux.count
+    }
+
+    // MARK: Lieux
+
+    /// Renomme le lieu qui contient cette position, ou en crée un. Un nom vide le retire.
+    func nommer(_ p: Position, _ nom: String) {
+        let n = nom.trimmingCharacters(in: .whitespacesAndNewlines)
+        var l = lieux.lieu(en: p) ?? Lieu(nom: n, position: p)
+        l.nom = n
+        if n.isEmpty { try? base.supprimerLieu(l.id) } else { try? base.enregistrer(l) }
+        withAnimation(.snappy) { lieux = (try? base.lieux()) ?? [] }
     }
 
     func toutEffacer() {
         if enCours != nil { envoyer(.terminer) }
         try? magasin.base.effacerTousLesTrajets()
         enregistreur.oublier()
-        supprime = nil
+        reprise = nil
         relire()
         surveiller()
     }
 
-    func nom(_ p: Position?) -> String? { lieux.lieu(en: p)?.nom }
+    /// Le nom choisi par l'utilisateur, sinon la commune, cherchée dans la liste de l'app.
+    func nom(_ p: Position?) -> String? { lieux.lieu(en: p)?.nom ?? communes?.nom(p) }
 }
 
 extension Position {

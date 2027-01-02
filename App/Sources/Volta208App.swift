@@ -108,7 +108,7 @@ enum Theme: String, CaseIterable {
 struct OptionsLancement {
     enum Ecran: String {
         case accueil, detail12V, detailPack, direct, historique, historiquePack, saisie, alertes, reglages, seuils, diagnostic, etalonnage, rapport, remplacement, boitiers, importation
-        case trajets, reglagesTrajets
+        case trajets, trajet, couper, exportTrajets, reglagesTrajets
     }
     enum EtatTrajet: String { case enCours, aConfirmer }
     var demo = Demo.bonne
@@ -138,23 +138,24 @@ struct OptionsLancement {
     }
 }
 
-enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage, trajets }
+enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage, trajets, trajet(UUID) }
 
 struct RacineVue: View {
     @Environment(Appli.self) private var appli
     @State private var onglet = 0
     @State private var chemin: [Destination] = []
+    @State private var cheminHistorique: [Destination] = []
     @State private var cheminReglages: [Destination] = []
     @Namespace private var espace
 
     /// La barre s'efface quand une page est ouverte par-dessus.
-    private var barre: Bool { onglet == 0 ? chemin.isEmpty : onglet == 2 ? cheminReglages.isEmpty : true }
+    private var barre: Bool { [chemin, cheminHistorique, cheminReglages][onglet].isEmpty }
 
     var body: some View {
         TabView(selection: $onglet) {
             Group {
-                NavigationStack(path: $chemin) { AccueilVue(onglet: $onglet).navigationDestination(for: Destination.self, destination: page) }.tag(0)
-                NavigationStack { HistoriqueVue() }.tag(1)
+                NavigationStack(path: $chemin) { AccueilVue().navigationDestination(for: Destination.self, destination: page) }.tag(0)
+                NavigationStack(path: $cheminHistorique) { HistoriqueVue().navigationDestination(for: Destination.self, destination: page) }.tag(1)
                 NavigationStack(path: $cheminReglages) { ReglagesVue().navigationDestination(for: Destination.self, destination: page) }.tag(2)
             }
             .toolbar(.hidden, for: .tabBar)
@@ -182,7 +183,8 @@ struct RacineVue: View {
             case .detail12V, .remplacement: chemin = [.detail12V]
             case .detailPack: chemin = [.detailPack]
             case .alertes: chemin = [.alertes]
-            case .historique, .historiquePack, .trajets: onglet = 1
+            case .historique, .historiquePack, .trajets, .exportTrajets: onglet = 1
+            case .trajet, .couper: (onglet, cheminHistorique) = (1, appli.suivi.trajets.first { $0.bilan.energie != nil }.map { [.trajet($0.id)] } ?? [])
             case .reglagesTrajets: (onglet, cheminReglages) = (2, [.trajets])
             case .reglages, .rapport, .importation: onglet = 2
             case .seuils: (onglet, cheminReglages) = (2, [.seuils])
@@ -206,6 +208,7 @@ struct RacineVue: View {
         case .diagnostic: DiagnosticVue()
         case .etalonnage: EtalonnageVue()
         case .trajets: ReglagesTrajetsVue()
+        case .trajet(let id): DetailTrajetVue(id: id)
         }
     }
 }

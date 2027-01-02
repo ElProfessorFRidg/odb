@@ -22,7 +22,7 @@ DEPOT = os.environ.get("GITHUB_REPOSITORY", "ElProfessorFRidg/odb")
 BRUT = f"https://raw.githubusercontent.com/{DEPOT}/altstore-source"
 TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
 # Les écrans montrés dans la source, dans cet ordre. Les autres captures servent à vérifier l'interface.
-VITRINE = ["accueil-sombre", "detail12V-sombre", "detailPack-sombre", "direct-sombre", "accueil-clair"]
+VITRINE = ["accueil-sombre", "trajet-sombre", "trajets-sombre", "detail12V-sombre", "detailPack-sombre", "direct-sombre", "accueil-clair"]
 RACINE = Path(__file__).resolve().parent.parent
 
 
@@ -95,9 +95,9 @@ def source(versions, beta, captures):
             "name": "Volta 208",
             "bundleIdentifier": BUNDLE_ID,
             "developerName": "ElProfessorFRidg",
-            "subtitle": "Les deux batteries de ta e-208",
+            "subtitle": "Batteries et trajets de ta e-208",
             "localizedDescription": "Lit la batterie 12 V et la grosse batterie d'une Peugeot e-208 en Bluetooth, "
-                                    "et prévient quand la 12 V faiblit. Tout reste sur l'iPhone.",
+                                    "prévient quand la 12 V faiblit, et tient seule le carnet des trajets. Tout reste sur l'iPhone.",
             "iconURL": f"{BRUT}/icone.png",
             "tintColor": "#FF7D1F",
             "category": "utilities",

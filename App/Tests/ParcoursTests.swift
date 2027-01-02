@@ -212,6 +212,72 @@ final class ParcoursTests: XCTestCase {
         app.buttons["Annuler"].tap()
         XCTAssertTrue(ligneTrajet(app).waitForExistence(timeout: attente))
         photo("trajet-5-confirme")
+        verifierPage(app)
+    }
+
+    /// La page du trajet : courbe au doigt, lieu nommé, coupe, fusion, export. Le carnet finit comme il a commencé.
+    @MainActor private func verifierPage(_ app: XCUIApplication) {
+        let trajets = app.descendants(matching: .any).matching(identifier: "trajet"), avant = ligneTrajet(app).label
+        func ouvrir() {
+            ligneTrajet(app).tap()
+            XCTAssertTrue(app.descendants(matching: .any)["courbeVitesse"].firstMatch.waitForExistence(timeout: attente))
+        }
+        func choisir(_ mot: String) {
+            app.buttons["Actions"].tap()
+            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mot)).firstMatch
+            XCTAssertTrue(b.waitForExistence(timeout: attente), "\(mot) manque")
+            b.tap()
+        }
+        func nombre(_ n: Int, _ raison: String) {
+            XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: NSPredicate { _, _ in trajets.count == n }, evaluatedWith: nil)], timeout: attente), .completed, raison)
+        }
+
+        ouvrir()
+        XCTAssertTrue(app.descendants(matching: .any)["carte"].firstMatch.exists)
+        let courbe = app.descendants(matching: .any)["courbeVitesse"].firstMatch
+        courbe.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+            .press(forDuration: 0.5, thenDragTo: courbe.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        photo("trajet-7-page")
+        let depart = app.buttons["depart"]
+        for _ in 0..<4 where !depart.isHittable { app.swipeUp() }
+        photo("trajet-8-page-bas")
+        depart.tap()
+        let champ = app.alerts.firstMatch.textFields.firstMatch
+        XCTAssertTrue(champ.waitForExistence(timeout: attente))
+        champ.typeText("Atelier")
+        app.alerts.buttons["Enregistrer"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'depart' AND label CONTAINS 'Atelier'")).firstMatch.waitForExistence(timeout: attente))
+
+        // Un fichier GPX, départ et arrivée masqués.
+        choisir("Exporter")
+        XCTAssertEqual(app.switches.firstMatch.value as? String, "1", "Le départ et l'arrivée ne sont pas masqués d'office")
+        photo("trajet-9-export")
+        app.buttons["Exporter"].firstMatch.tap()
+        let enregistrer = app.buttons.matching(NSPredicate(format: "label IN {'Enregistrer', 'Déplacer', 'Save'}")).firstMatch
+        XCTAssertTrue(enregistrer.waitForExistence(timeout: attente))
+        enregistrer.tap()
+        XCTAssertTrue(enregistrer.waitForNonExistence(timeout: attente))
+        XCTAssertFalse(app.alerts.firstMatch.exists, "L'export a échoué")
+
+        // Coupé, repris, recoupé, puis réuni.
+        choisir("Couper")
+        let couper = app.buttons["couperIci"]
+        XCTAssertTrue(couper.waitForExistence(timeout: attente))
+        photo("trajet-10-couper")
+        couper.tap()
+        nombre(2, "Le trajet n'est pas coupé")
+        app.buttons["Annuler"].tap()
+        nombre(1, "La coupe ne se reprend pas")
+        XCTAssertTrue(ligneTrajet(app).label.hasSuffix(avant.suffix(13)), "\(ligneTrajet(app).label) au lieu de \(avant)")
+        ouvrir()
+        choisir("Couper")
+        XCTAssertTrue(couper.waitForExistence(timeout: attente))
+        couper.tap()
+        nombre(2, "Le trajet n'est pas coupé")
+        ouvrir()
+        choisir("Fusionner")
+        nombre(1, "Les trajets ne sont pas réunis")
+        print("AUDIT avant : \(avant) | après coupe et fusion : \(ligneTrajet(app).label)")
     }
 
     /// Position refusée : l'app le dit, et le reste marche.
@@ -250,7 +316,21 @@ final class ParcoursTests: XCTestCase {
             .press(forDuration: 0.5, thenDragTo: courbe.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.5)
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
-        for onglet in ["Historique", "Réglages", "Historique", "Accueil"] { app.buttons[onglet].tap(); sleep(2) }
+        for onglet in ["Historique", "Réglages", "Historique"] { app.buttons[onglet].tap(); sleep(2) }
+        ligneTrajet(app).tap()
+        let vitesse = app.descendants(matching: .any)["courbeVitesse"].firstMatch
+        XCTAssertTrue(vitesse.waitForExistence(timeout: attente))
+        sleep(4)
+        vitesse.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+            .press(forDuration: 0.5, thenDragTo: vitesse.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        photo("visite-trajet")
+        app.swipeUp()
+        sleep(2)
+        photo("visite-trajet-bas")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+        app.buttons["Accueil"].tap()
+        sleep(2)
         app.buttons["Saisir une tension"].tap()
         let champ = app.textFields["tension"]
         XCTAssertTrue(champ.waitForExistence(timeout: attente))
@@ -269,7 +349,7 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test3Accessibilite() throws {
         continueAfterFailure = true
         for theme in ["sombre", "clair"] {
-            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage", "trajets", "reglagesTrajets"] {
+            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage", "trajets", "trajet", "exportTrajets", "reglagesTrajets"] {
                 let app = lancer("-demo", "faible", "-ecran", ecran, "-apparence", theme)
                 XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: attente), "\(ecran) reste vide")
                 sleep(1)

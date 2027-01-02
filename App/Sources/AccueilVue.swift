@@ -6,7 +6,6 @@ struct AccueilVue: View {
     @Environment(Magasin.self) private var magasin
     @Environment(Liaison.self) private var liaison
     @Environment(Suivi.self) private var suivi
-    @Binding var onglet: Int
     @State private var saisie = false
     @State private var boitiers = false
     @State private var direct = false
@@ -28,7 +27,7 @@ struct AccueilVue: View {
                     CartePack(direct: $direct, arrivee: arrivee).arrivee(1, arrivee)
                     TuilesPack().arrivee(2, arrivee)
                     if suivi.enCours == nil, aConfirmer == nil, let t = suivi.trajets.first {
-                        Button { onglet = 1 } label: { LigneTrajet(trajet: t, seul: true).carte(F.s, rayon: F.m) }.buttonStyle(Pression())
+                        NavigationLink(value: Destination.trajet(t.id)) { LigneTrajet(trajet: t, seul: true).carte(F.s, rayon: F.m) }.buttonStyle(Pression())
                             .arrivee(3, arrivee).transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     if let a = magasin.alertes.first {
