@@ -1,0 +1,138 @@
+name: Build
+
+# Tests sur Linux à chaque push, puis IPA non signée sur macOS si l'app a changé.
+# Avec un tag v1.2.3 ou v1.2.3-beta.1, publie aussi la release et la source (docs/PUBLICATION.md).
+on:
+  push:
+    branches: ["**", "!altstore-source"]
+    tags: ["v*"]
+    # Un changement de version seul passe par publier.yml, qui appelle ce build.
+    paths-ignore: [VERSION, NOUVEAUTES.md]
+  workflow_call:
+    inputs:
+      tag:
+        description: Version à publier, v1.2.3 ou v1.2.3-beta.1
+        type: string
+        required: true
+  workflow_dispatch:
+
+# Un nouveau push annule le build précédent de la même branche, jamais celui d'une release.
+concurrency:
+  group: build-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ !inputs.tag && github.ref_type != 'tag' }}
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      app: ${{ steps.changements.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: L'app a-t-elle changé ?
+        id: changements
+        env:
+          AVANT: ${{ github.event.before }}
+        run: |
+          if [ -n "$TAG" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! git cat-file -e "$AVANT^{commit}" 2>/dev/null; then
+            echo "app=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$AVANT" HEAD | grep -qE '^(App/|Coeur/(Sources|Package)|project\.yml|VERSION|\.github/workflows/build\.yml)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Recherche de secrets
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gl.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          tar xzf "$RUNNER_TEMP/gl.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
+      - name: Scripts de publication
+        run: python3 -m unittest discover -s outils -p 'test_*.py'
+      - name: Serveur du labo
+        run: node --test labo/*.test.mjs
+      - name: Protocole, décodage, calculs et alertes
+        run: |
+          swift --version
+          swift test --package-path Coeur
+
+  ipa:
+    needs: tests
+    if: needs.tests.outputs.app == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Projet Xcode
+        run: outils/generer-projet.sh
+      - name: IPA non signée
+        run: outils/construire-ipa.sh
+      # Sans archive, le téléchargement donne Volta208.ipa et pas un .zip. L'artefact porte le nom du fichier.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: build/Volta208.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: infos
+          path: build/infos.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: journal-xcodebuild
+          path: build/xcodebuild.log
+          retention-days: 7
+
+  release:
+    needs: ipa
+    if: inputs.tag || github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Volta208.ipa
+          path: build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: infos
+          path: build
+      - name: Release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 outils/source_altstore.py verifier "$TAG" build/Volta208.ipa build/infos.json
+          python3 outils/source_altstore.py notes "$TAG" > notes.md
+          OPTIONS=(--prerelease=false --latest)
+          [[ "$TAG" == *-beta.* ]] && OPTIONS=(--prerelease --latest=false)
+          OPTIONS+=(--title "Volta 208 ${TAG#v}" --notes-file notes.md)
+          # Un tag créé depuis le site de GitHub arrive avec sa release : on la complète.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" build/Volta208.ipa build/infos.json
+            gh release edit "$TAG" "${OPTIONS[@]}"
+          else
+            gh release create "$TAG" build/Volta208.ipa build/infos.json --target "$GITHUB_SHA" "${OPTIONS[@]}"
+          fi
+
+  source:
+    needs: release
+    uses: ./.github/workflows/source.yml
+    permissions:
+      contents: write

@@ -1,0 +1,43 @@
+name: Publier
+
+# Changer le fichier VERSION publie cette version : tests, IPA, tag, release, puis source AltStore (docs/PUBLICATION.md).
+on:
+  push:
+    branches: ["**", "!altstore-source"]
+    paths: [VERSION]
+
+# Une publication n'est jamais annulée, et il n'y en a qu'une à la fois.
+concurrency:
+  group: publier
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: tag
+        name: Version neuve, avec ses nouveautés
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(cat VERSION)"
+          python3 outils/source_altstore.py notes "$TAG"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then echo "$TAG existe déjà"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          python3 outils/source_altstore.py neuve "$TAG" releases.json
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  publication:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: write
+    with:
+      tag: ${{ needs.version.outputs.tag }}

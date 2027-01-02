@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "source": "« confirme » : vue sur la prise d'une e-208 ou d'une e-2008 de 2020 par son propriétaire (wican-fw 279, peugeot-e208-telemetry). « rapporte » : vue sur une Corsa-e (Open Vehicle Monitoring System). « candidat » : décrite par PSA-RE (Apache 2.0), jamais signalée sur cette prise.",
+  "trames": [
+    { "identifiant": "38D", "periode": 40, "octets": 8, "valeurs": [
+      { "quoi": "VCU D402", "octet": 0, "taille": 16, "diviseur": 100, "min": 0, "max": 200, "preuve": "confirme" },
+      { "quoi": "ABS D45A", "octet": 4, "taille": 8, "diviseur": 12.5, "decalage": -14, "min": -15, "max": 6, "preuve": "candidat" } ] },
+    { "identifiant": "30D", "periode": 20, "octets": 8, "valeurs": [
+      { "quoi": "ABS D402", "octet": 0, "taille": 16, "diviseur": 100, "min": 0, "max": 200, "preuve": "confirme" },
+      { "quoi": "ABS D403", "octet": 2, "taille": 16, "diviseur": 100, "min": 0, "max": 200, "preuve": "confirme" },
+      { "quoi": "ABS D400", "octet": 4, "taille": 16, "diviseur": 100, "min": 0, "max": 200, "preuve": "confirme" },
+      { "quoi": "ABS D401", "octet": 6, "taille": 16, "diviseur": 100, "min": 0, "max": 200, "preuve": "confirme" } ] },
+    { "identifiant": "3CD", "periode": 10, "octets": 8, "valeurs": [
+      { "quoi": "ABS D40E", "octet": 0, "taille": 16, "signe": true, "diviseur": 20, "min": -15, "max": 15, "preuve": "candidat" },
+      { "quoi": "ABS D40B", "octet": 2, "taille": 16, "signe": true, "diviseur": 10, "min": -127, "max": 127, "preuve": "candidat" },
+      { "quoi": "ABS D40C", "octet": 5, "taille": 12, "diviseur": 10, "decalage": -55, "min": -5, "max": 250, "preuve": "candidat" },
+      { "quoi": "ABS D444", "octet": 6, "bit": 1, "taille": 2, "preuve": "candidat" } ] },
+    { "identifiant": "208", "periode": 10, "octets": 8, "valeurs": [
+      { "quoi": "VCU D8D0", "octet": 5, "taille": 16, "signe": true, "diviseur": 128, "min": -300, "max": 300, "preuve": "confirme" } ] },
+    { "identifiant": "412", "periode": 50, "octets": 8, "valeurs": [
+      { "quoi": "VCU D403", "octet": 0, "bit": 5, "taille": 1, "preuve": "rapporte" } ] },
+    { "identifiant": "489", "periode": 60, "octets": 8, "valeurs": [
+      { "quoi": "VCU D4E7", "octet": 0, "bit": 3, "taille": 4, "min": 0, "max": 3, "preuve": "confirme" } ] },
+    { "identifiant": "3A8", "periode": 500, "octets": 6, "valeurs": [
+      { "quoi": "BMS D410", "octet": 4, "taille": 16, "diviseur": 512, "min": 0.5, "max": 100.5, "preuve": "confirme" } ] },
+    { "identifiant": "5C3", "periode": 1000, "octets": 8, "valeurs": [
+      { "quoi": "BMS D815", "octet": 0, "taille": 11, "diviseur": 4, "min": 200, "max": 500, "preuve": "confirme" } ] },
+    { "identifiant": "3AD", "periode": 20, "octets": 8, "valeurs": [
+      { "quoi": "VCU D8C5", "octet": 3, "bit": 2, "taille": 3, "min": 0, "max": 3, "preuve": "confirme" } ] },
+    { "identifiant": "3F4", "periode": 1000, "octets": 8, "valeurs": [
+      { "quoi": "BMS D877", "octet": 1, "taille": 8, "decalage": -40, "min": -39, "max": 80, "preuve": "confirme" } ] },
+    { "identifiant": "5C1", "periode": 1000, "octets": 8, "valeurs": [
+      { "quoi": "Moteur DC04", "octet": 5, "taille": 8, "decalage": -40, "min": -39, "max": 170, "preuve": "rapporte" },
+      { "quoi": "Moteur DC70", "octet": 6, "taille": 8, "decalage": -40, "min": -39, "max": 200, "preuve": "rapporte" } ] },
+    { "identifiant": "5B2", "periode": 1000, "octets": 8, "valeurs": [
+      { "quoi": "VCU D434", "octet": 2, "taille": 8, "diviseur": 2, "decalage": -40, "min": -39, "max": 60, "preuve": "confirme" } ] },
+    { "identifiant": "44E", "periode": 1000, "octets": 3, "valeurs": [
+      { "quoi": "BMS D822", "octet": 0, "taille": 16, "diviseur": 1000, "min": 6, "max": 17, "preuve": "confirme" } ] },
+    { "identifiant": "4A2", "periode": 1000, "octets": 8, "valeurs": [
+      { "quoi": "cableBranche", "octet": 1, "bit": 6, "taille": 1, "diviseur": -1, "decalage": 1, "preuve": "confirme" } ] },
+    { "identifiant": "552", "periode": 1000, "octets": 8, "valeurs": [
+      { "quoi": "kilometrage", "octet": 4, "taille": 24, "min": 1, "max": 2000000, "preuve": "confirme" } ] }
+  ]
+}
