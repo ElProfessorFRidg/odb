@@ -23,6 +23,7 @@ for F in $(python3 outils/source_altstore.py ecrire releases.json "$D"); do
 done
 # Toujours la dernière version, bêta comprise, à une adresse qui ne change pas.
 python3 outils/source_altstore.py derniere "$D/source-beta.json" "$D/Volta208.ipa"
+python3 outils/source_altstore.py sans-widget "$D/Volta208.ipa" "$D/Volta208-sans-widget.ipa"
 cd "$D"
 git add -A
 if git diff --cached --quiet; then echo "Source déjà à jour."; exit 0; fi

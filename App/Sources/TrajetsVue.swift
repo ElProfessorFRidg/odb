@@ -309,6 +309,45 @@ private struct TotauxVue: View {
 
 // MARK: Réglages
 
+/// Les valeurs de l'activité en direct. Trois au plus : en choisir une quatrième retire la dernière.
+private struct ChoixEnDirect: View {
+    @Environment(Suivi.self) private var suivi
+    @Environment(\.openURL) private var ouvrir
+
+    var body: some View {
+        let choix = suivi.reglages.enDirect
+        VStack(alignment: .leading, spacing: F.s) {
+            if EnDirect.autorisee { Text("Écran verrouillé").font(.large(.headline)).padding(.leading, F.xs) } else {
+                Button { if let u = URL(string: UIApplication.openSettingsURLString) { ouvrir(u) } } label: { Ligne("lock.iphone", "Activités refusées", "Autoriser") }.buttonStyle(.plain)
+            }
+            Grille(colonnes: 5) {
+                ForEach(ValeurDirect.allCases, id: \.self) { v in
+                    let rang = choix.firstIndex(of: v)
+                    Button { withAnimation(.snappy) { suivi.afficher(basculer(v, choix)) } } label: {
+                        VStack(spacing: F.xxs) {
+                            Image(systemName: v.icone).font(.title3.weight(.semibold)).frame(height: F.l)
+                            Text(v.nom).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, F.xs)
+                        .foregroundStyle(Color(rang == nil ? Palette.texteDoux : Palette.surMarque))
+                        .background(Color(rang == nil ? Palette.relief : Palette.marqueVive), in: .rect(cornerRadius: F.s, style: .continuous))
+                    }
+                    .buttonStyle(Pression())
+                    .accessibilityLabel(v.nom).accessibilityAddTraits(rang == nil ? [] : .isSelected)
+                }
+            }
+        }
+        .foregroundStyle(Color(Palette.texte))
+        .carte(F.s)
+    }
+
+    private func basculer(_ v: ValeurDirect, _ l: [ValeurDirect]) -> [ValeurDirect] {
+        if l.contains(v) { return l.count > 1 ? l.filter { $0 != v } : l }
+        // Toujours dans le même ordre : la vitesse reste la plus grande.
+        return ValeurDirect.allCases.filter { (l.prefix(2) + [v]).contains($0) }
+    }
+}
+
 struct ReglagesTrajetsVue: View {
     @Environment(Suivi.self) private var suivi
     @Environment(\.openURL) private var ouvrir
@@ -331,6 +370,7 @@ struct ReglagesTrajetsVue: View {
                 if suivi.actif, suivi.mouvementRefuse {
                     Bloc { Button { if let u = URL(string: UIApplication.openSettingsURLString) { ouvrir(u) } } label: { Ligne("figure.walk", "Mouvements refusés", "Autoriser") }.buttonStyle(.plain) }
                 }
+                if suivi.actif, EnDirect.extensionPresente { ChoixEnDirect() }
                 if !suivi.lieux.isEmpty {
                     Bloc {
                         ForEach(suivi.lieux) { l in

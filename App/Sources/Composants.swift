@@ -181,26 +181,6 @@ struct Pastilles<T: Hashable>: View {
 
 // MARK: Valeurs
 
-/// Un nombre large et gras, suivi de son unité plus petite.
-struct Valeur: View {
-    let texte: String
-    var police = Font.large(.title3)
-    var unite = Font.large(.footnote)
-    var douce = Color(Palette.texteDoux)
-
-    var body: some View {
-        let (n, u) = Self.couper(texte)
-        Text("\(Text(n).font(police))\(Text(u.isEmpty ? "" : "\u{00A0}" + u).font(unite).foregroundStyle(douce))")
-            .lineLimit(1).minimumScaleFactor(0.55)
-    }
-
-    /// « 93,1 % » donne « 93,1 » et « % ». « À surveiller » reste entier.
-    static func couper(_ t: String) -> (String, String) {
-        guard let i = t.lastIndex(where: { $0 == " " || $0 == "\u{00A0}" }), t[..<i].contains(where: \.isNumber), !t[i...].contains(where: \.isNumber) else { return (t, "") }
-        return (String(t[..<i]), String(t[t.index(after: i)...]))
-    }
-}
-
 /// Petite étiquette à chasse fixe.
 struct Puce: View {
     let texte: String

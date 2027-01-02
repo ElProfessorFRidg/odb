@@ -2,36 +2,6 @@ import SwiftUI
 import UIKit
 import VoltaCoeur
 
-/// Espacements, rayons et tailles de blocs : la suite de Fibonacci.
-enum F {
-    static let xxs: CGFloat = 5
-    static let xs: CGFloat = 8
-    static let s: CGFloat = 13
-    static let m: CGFloat = 21
-    static let l: CGFloat = 34
-    static let xl: CGFloat = 55
-    static let xxl: CGFloat = 89
-    static let graphe: CGFloat = 233
-}
-
-extension Color {
-    init(_ t: Teinte) {
-        self.init(uiColor: UIColor { c in
-            let h = c.userInterfaceStyle == .dark ? t.sombre : t.clair
-            return UIColor(red: CGFloat(h >> 16 & 0xFF) / 255, green: CGFloat(h >> 8 & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: 1)
-        })
-    }
-
-    /// Une couleur qui ne dépend pas du thème.
-    init(_ h: UInt32) { self.init(red: Double(h >> 16 & 0xFF) / 255, green: Double(h >> 8 & 0xFF) / 255, blue: Double(h & 0xFF) / 255) }
-}
-
-extension Font {
-    /// Titres et nombres : larges et très gras, à chiffres de largeur fixe.
-    static func large(_ s: Font.TextStyle) -> Font { .system(s, weight: .heavy).width(.expanded).monospacedDigit() }
-    static func large(_ taille: CGFloat) -> Font { .system(size: taille, weight: .heavy).width(.expanded).monospacedDigit() }
-}
-
 extension Affichage12V {
     var icone: String {
         switch self {

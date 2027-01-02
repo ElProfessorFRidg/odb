@@ -8,7 +8,10 @@ from pathlib import Path
 import source_altstore as s
 
 
-def ipa(dossier, signee=False, version="1.2.3", bundle=s.BUNDLE_ID):
+WIDGET = "Payload/Volta208.app/PlugIns/VoltaWidgets.appex/"
+
+
+def ipa(dossier, signee=False, widget_signe=False, version="1.2.3", bundle=s.BUNDLE_ID):
     f = Path(dossier) / "a.ipa"
     with zipfile.ZipFile(f, "w") as z:
         z.writestr("Payload/Volta208.app/Info.plist", plistlib.dumps({
@@ -16,6 +19,9 @@ def ipa(dossier, signee=False, version="1.2.3", bundle=s.BUNDLE_ID):
             "MinimumOSVersion": "17.0", "NSBluetoothAlwaysUsageDescription": "Lire le boîtier"}))
         if signee:
             z.writestr("Payload/Volta208.app/embedded.mobileprovision", "profil")
+        z.writestr(WIDGET + "Info.plist", plistlib.dumps({"CFBundleIdentifier": bundle + ".widgets"}))
+        if widget_signe:
+            z.writestr(WIDGET + "_CodeSignature/CodeResources", "x")
     return f
 
 
@@ -46,7 +52,7 @@ class TestSource(unittest.TestCase):
         self.controle("v1.2.3-beta.4")
 
     def test_ipa_refusee(self):
-        for kw in ({"signee": True}, {"version": "1.2.4"}, {"bundle": "com.autre"}):
+        for kw in ({"signee": True}, {"widget_signe": True}, {"version": "1.2.4"}, {"bundle": "com.autre"}):
             with self.subTest(kw), self.assertRaises(SystemExit):
                 self.controle(**kw)
 
@@ -78,6 +84,14 @@ class TestSource(unittest.TestCase):
         source.write_text(json.dumps({"apps": [{"versions": [{**s.infos(signee), "downloadURL": signee.as_uri()}]}]}))
         with self.assertRaises(SystemExit):
             s.derniere(source, self.d / "c.ipa")
+
+    def test_ipa_de_secours_sans_widget(self):
+        f = ipa(self.d)
+        s.sans_widget(f, self.d / "b.ipa")
+        with zipfile.ZipFile(f) as a, zipfile.ZipFile(self.d / "b.ipa") as b:
+            self.assertEqual([n for n in a.namelist() if "PlugIns" not in n], b.namelist())
+            self.assertTrue(b.namelist())
+            self.assertEqual(a.read("Payload/Volta208.app/Info.plist"), b.read("Payload/Volta208.app/Info.plist"))
 
     def test_beta_seule_ne_touche_pas_la_source_stable(self):
         self.assertEqual(s.ecrire([release("v1.0.0-beta.1", 3)], self.d, lire), ["source-beta.json"])

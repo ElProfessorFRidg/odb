@@ -22,6 +22,18 @@ struct ReglagesTrajets: Codable, Equatable {
     }
     var actifs = false
     var conservation = Conservation.toujours
+    /// Trois au maximum, la première en très grand.
+    var enDirect = ValeurDirect.parDefaut
+
+    init() {}
+
+    /// Un réglage ajouté par une nouvelle version manque dans les anciens : les autres doivent rester.
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        actifs = try c.decodeIfPresent(Bool.self, forKey: .actifs) ?? false
+        conservation = (try? c.decodeIfPresent(Conservation.self, forKey: .conservation)) ?? .toujours
+        enDirect = (try? c.decodeIfPresent([ValeurDirect].self, forKey: .enDirect)) ?? ValeurDirect.parDefaut
+    }
 }
 
 /// Fait le lien entre iOS et le détecteur : réveils économes, GPS, activité, boîtier. Toute décision est prise dans le cœur, qui est testé.
@@ -38,6 +50,8 @@ final class Suivi: NSObject {
     @ObservationIgnored private var session: Any?
     @ObservationIgnored private var battement: Task<Void, Never>?
     @ObservationIgnored private var gpsDepuis = Date.distantPast
+    @ObservationIgnored private let direct = EnDirect()
+    @ObservationIgnored private var derniereLecture: PointEnergie?
 
     private(set) var reglages = ReglagesTrajets()
     private(set) var acces = Acces.aDemander
@@ -78,10 +92,17 @@ final class Suivi: NSObject {
         relire()
         enCours = enregistreur.enCours
         liaison.surVoiture = { [weak self] in self?.envoyer(.boitier(allumee: $0)) }
-        liaison.surEnergie = { [weak self] in self?.enregistreur.energie($0) }
+        liaison.surEnergie = { [weak self] in
+            self?.enregistreur.energie($0)
+            self?.derniereLecture = $0
+        }
         if reglages.actifs, !magasin.demo { demarrer() }
         if reglages.actifs || !trajets.isEmpty { chargerCommunes() }
         completer()
+        if !magasin.demo {
+            direct.reprendre(enCours)
+            publier()
+        }
     }
 
     /// Les trajets d'une version plus ancienne n'ont pas leurs freinages.
@@ -160,6 +181,7 @@ final class Suivi: NSObject {
         reglages.actifs = false
         try? magasin.base.ecrire("trajets", reglages)
         arreter()
+        publier()
     }
 
     func garder(_ c: ReglagesTrajets.Conservation) {
@@ -230,6 +252,8 @@ final class Suivi: NSObject {
         guard oui else { sauver(); return }
         guard actif, let g = gestionnaire else { return }
         demarrer()
+        publier()
+        montrer(permis: true)
         if !gps, acces == .toujours || acces == .enUtilisation { g.requestLocation() }
     }
 
@@ -332,17 +356,52 @@ final class Suivi: NSObject {
         for o in enregistreur.recevoir(e, date) {
             switch o {
             case .gps(let oui): allumer(oui)
-            case .debut, .abandon: break
+            case .debut: break
+            case .abandon: direct.finir(nil)
             case .fin(let t):
+                direct.finir(t)
                 withAnimation(.snappy) { trajets = ([t] + trajets).sorted { $0.debut > $1.debut } }
                 surveiller()
             }
         }
         let t = enregistreur.enCours
-        if t?.id != enCours?.id { withAnimation(.snappy) { enCours = t } } else { enCours = t }
+        if t?.id != enCours?.id {
+            withAnimation(.snappy) { enCours = t }
+            publier()
+        } else { enCours = t }
+        montrer()
+    }
+
+    /// L'activité en direct. iOS ne la laisse commencer que si l'app est ouverte, ou depuis l'action Raccourcis.
+    private func montrer(permis: Bool? = nil) {
+        guard !magasin.demo, let t = enCours else { return }
+        let permis = permis ?? (UIApplication.shared.applicationState == .active)
+        let l = derniereLecture.flatMap { Date().timeIntervalSince($0.date) < 30 ? $0 : nil }
+        direct.montrer(TrajetEnDirect.ContentState(debut: t.debut, enAttente: attendLeDepart, vitesse: vitesse.map { ($0 * 3.6).rounded() }, distance: (t.bilan.distance / 100).rounded() * 100,
+                                                   puissance: l?.puissance?.rounded(), charge: l?.charge?.rounded()), reglages.enDirect, permis: permis)
+    }
+
+    func afficher(_ v: [ValeurDirect]) {
+        reglages.enDirect = v
+        try? base.ecrire("trajets", reglages)
+    }
+
+    /// Le widget ne lit pas la base : l'app lui laisse un résumé, si la signature permet de partager un dossier.
+    func publier() {
+        guard !magasin.demo else { return }
+        let c = magasin.derniere(.charge), a = Affichage12V(magasin.bilan)
+        Resume(charge: c?.valeur, dateCharge: c?.date, mot12V: a == .inconnu ? nil : a.mot, trajetEnCours: enCours != nil, actif: actif).ecrire()
     }
 
     func terminer() { envoyer(.terminer) }
+
+    /// L'action Raccourcis et le bouton du widget. iOS lance l'app sans l'ouvrir.
+    func demarrerDepuisUnRaccourci() throws {
+        guard actif else { throw ErreurTrajet.inactifs }
+        guard [.toujours, .enUtilisation].contains(acces) else { throw ErreurTrajet.position }
+        envoyer(.demarrer(.raccourci))
+        montrer(permis: true)
+    }
     func sauver() { enregistreur.sauver() }
 
     /// « C'était la e-208 ? »

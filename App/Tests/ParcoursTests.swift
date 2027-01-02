@@ -184,6 +184,12 @@ final class ParcoursTests: XCTestCase {
         x = rouler(x, kmh: 72, secondes: 13)
         XCTAssertTrue(enRoute.exists, "Le trajet n'a pas commencé")
         photo("trajet-3-en-route")
+        // Écran verrouillé : l'activité en direct. Ce que montre CarPlay ne se voit pas ici.
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        x = rouler(x, kmh: 72, secondes: 3)
+        XCUIDevice.shared.press(.home)
+        x = rouler(x, kmh: 72, secondes: 5)
+        photo("trajet-3-verrouille")
 
         // iOS tue l'app en pleine route.
         app.terminate()

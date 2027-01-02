@@ -69,9 +69,10 @@ captures() {
   etape "$(ls "$S" | wc -l | tr -d ' ') captures"
 }
 
-teste() { # nom du test, résultat
+teste() { # nom du test, résultat. `Classe/test`, ou un test de ParcoursTests.
+  local C=ParcoursTests; [[ $1 == */* ]] && { C=${1%/*}; set -- "${1#*/}"; }
   xcodebuild test-without-building -xctestrun "$(ls $P/*.xctestrun)" -destination "id=$T" -resultBundlePath "build/$1.xcresult" \
-    -only-testing:"TestsInterface/ParcoursTests/$1" > "build/$1.log" 2>&1 && R=0 || R=1
+    -only-testing:"TestsInterface/$C/$1" > "build/$1.log" 2>&1 && R=0 || R=1
   grep -E "AUDIT|error:|passed \(|failed \(" "build/$1.log" | sort -u | head -80 || true
   xcrun xcresulttool export attachments --path "build/$1.xcresult" --output-path "build/$1-photos" > /dev/null 2>&1 || true
   python3 - "build/$1-photos" "$S" <<'P' || true
@@ -108,6 +109,7 @@ apercu() {
   xcrun simctl ui "$T" content_size accessibility-extra-large
   for E in accueil trajets trajet; do capture texte-$E -demo bonne -ecran $E -apparence sombre; done
   xcrun simctl ui "$T" content_size large
+  teste RenduTests/testRendus
   filmer lancement lancement
   filmer direct lancement -ecran direct
   filmer visite teste test0Visite
@@ -116,6 +118,8 @@ apercu() {
 case "$PARTIE" in captures) captures; exit 0;; apercu) apercu; exit 0;; esac
 ECHEC=0
 [ "$PARTIE" = trajets ] && { S=$S/apercu; mkdir -p "$S"; }
+teste RenduTests/testRendus || ECHEC=1
+teste RenduTests/testValeursSansBoitier || ECHEC=1
 [ "$PARTIE" = trajets ] || teste test1Parcours || ECHEC=1
 teste test4Trajet || ECHEC=1
 # L'iPhone redémarre : rien ne doit se perdre.

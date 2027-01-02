@@ -27,6 +27,8 @@ struct Volta208App: App {
 final class Lancement: NSObject, UIApplicationDelegate {
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         _ = Appli.partagee
+        Commandes.demarrer = { try Appli.partagee.vraiSuivi?.demarrerDepuisUnRaccourci() }
+        Commandes.terminer = { Appli.partagee.vraiSuivi?.terminer() }
         return true
     }
 

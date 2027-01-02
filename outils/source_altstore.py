@@ -7,6 +7,7 @@
   ecrire <releases.json> <dossier>    écrit source.json et source-beta.json
   controler <source.json>             télécharge les en-têtes de chaque IPA et compare les tailles
   derniere <source.json> <fichier>    télécharge l'IPA la plus récente de la source
+  sans-widget <ipa> <fichier>         la même IPA sans son extension, pour une signature qui la refuse
 """
 import json
 import os
@@ -48,8 +49,8 @@ def infos(ipa):
         noms = z.namelist()
         plist = next(n for n in noms if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", n))
         p = plistlib.loads(z.read(plist))
-        app = plist.rsplit("/", 1)[0]
-        signee = any(n.startswith((f"{app}/_CodeSignature/", f"{app}/embedded.mobileprovision")) for n in noms)
+        # Ni l'app, ni son extension.
+        signee = any("/_CodeSignature/" in n or n.endswith("/embedded.mobileprovision") for n in noms)
     return {
         "version": p["CFBundleShortVersionString"],
         "buildVersion": p["CFBundleVersion"],
@@ -166,6 +167,13 @@ def derniere(fichier, sortie):
         raise SystemExit(f"{v['downloadURL']} ne correspond pas à la source, ou est signée")
 
 
+def sans_widget(ipa, sortie):
+    with zipfile.ZipFile(ipa) as a, zipfile.ZipFile(sortie, "w", zipfile.ZIP_DEFLATED) as b:
+        for e in a.infolist():
+            if not re.match(r"Payload/[^/]+\.app/PlugIns/", e.filename):
+                b.writestr(e, a.read(e))
+
+
 if __name__ == "__main__":
     action, *args = sys.argv[1:]
     if action == "neuve":
@@ -185,5 +193,7 @@ if __name__ == "__main__":
         controler(args[0])
     elif action == "derniere":
         derniere(*args)
+    elif action == "sans-widget":
+        sans_widget(*args)
     else:
         raise SystemExit(__doc__)
