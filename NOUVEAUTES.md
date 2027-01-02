@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 0.4.0-beta.1
+
+Testée avec le simulateur, pas encore avec la voiture ni avec CarPlay.
+
+- Activité en direct pendant un trajet : trois valeurs au choix, en très gros.
+- Widget avec la charge et l'état de la 12 V, lisible dans CarPlay avec iOS 26.
+- Actions Raccourcis « Démarrer un trajet » et « Terminer le trajet ».
+- Une seconde IPA sans widget, si ta signature refuse les extensions.
+
 ## 0.3.0-beta.1
 
 Testée avec le simulateur, pas encore avec la voiture.
