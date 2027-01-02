@@ -1,6 +1,6 @@
 # Nouveautés
 
-## 0.1.0-beta.2
+## 0.1.1-beta.1
 
 - Accueil redessiné autour de la voiture : la 12 V sous le capot, la grosse batterie dans le plancher, et les 30 derniers jours en paysage.
 - Animations : arrivée de la voiture, cellules qui se remplissent, courbes qui se tracent, lecture en cours, pages qui s'ouvrent depuis leur carte.
