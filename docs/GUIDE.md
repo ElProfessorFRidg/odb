@@ -12,6 +12,12 @@ Il te faut ton iPhone, le Vgate iCar Pro et la voiture. Compte 10 minutes.
 https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/source-beta.json
 ```
 
+Plus rapide : copie ce lien dans Safari, il ouvre AltStore avec la source déjà remplie.
+
+```
+altstore://source?url=https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/source-beta.json
+```
+
 Pour une mise à jour, installe la nouvelle version par-dessus l'ancienne. Ne supprime jamais l'app avant : l'historique partirait avec.
 
 ## 2. Brancher le boîtier
