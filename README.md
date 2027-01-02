@@ -24,6 +24,7 @@ Le carnet est éteint tant que tu ne l'actives pas. Ensuite un trajet commence e
 
 - Un trajet douteux (bus, train, début incertain) est marqué « Dans la e-208 ? ». Un passage sans GPS reste vide sur la carte, et sa distance n'est pas comptée.
 - Le nom des communes vient d'une liste incluse dans l'app. Seul le fond de carte est demandé à Apple Plans.
+- Avec le boîtier : kWh utilisés, part récupérée, kWh/100 km. Les freinages forts viennent du GPS.
 - L'export CSV ou GPX masque le départ et l'arrivée, sauf si tu décides l'inverse.
 
 ## Limites du Vgate iCar Pro
@@ -31,6 +32,8 @@ Le carnet est éteint tant que tu ne l'actives pas. Ensuite un trajet commence e
 Le boîtier s'endort après 30 minutes et son réveil automatique n'est pas garanti sur une voiture électrique. Avec lui, l'app fait des relevés quand tu es près de la voiture, pas une surveillance permanente. Un rappel chaque semaine t'évite d'oublier.
 
 ## Sécurité
+
+Avec un boîtier OBD branché, des propriétaires d'e-208 et de voitures jumelles ont vu des voyants s'allumer ou des écrans redémarrer, surtout sur les modèles de 2024 et après. Lis [ce qu'il faut faire avant de rouler](docs/GUIDE.md#avant-de-rouler-avec-le-boîtier-branché).
 
 L'app ne fait que lire. Une liste blanche refuse toute commande non prévue, et un test essaie les 256 services et les 65 536 identifiants pour le prouver. Rien ne quitte l'iPhone, sauf un export que tu lances. La position ne sert qu'aux trajets et n'entre jamais dans le journal Bluetooth.
 

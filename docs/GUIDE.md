@@ -45,6 +45,18 @@ Le meilleur moment pour juger la 12 V est le matin, avant d'ouvrir la voiture. I
 
 Ensuite, rien à faire. Après un redémarrage, déverrouille l'iPhone une fois. Ne ferme pas l'app en la balayant vers le haut : iOS peut alors cesser de la réveiller.
 
+La page d'un trajet se parcourt au doigt : le point suit la route sur la carte. Chaque freinage fort y est marqué. Le % récupéré, c'est la part de l'énergie utilisée que la voiture a remise dans la batterie.
+
+## Avant de rouler avec le boîtier branché
+
+Sur des e-208 et des voitures jumelles, des propriétaires ont vu un boîtier OBD allumer des voyants ou redémarrer les écrans, parfois en roulant. Les cas connus touchent surtout les voitures de 2024 et après. Volta 208 n'interroge jamais les freins ni la direction, mais rien ne prouve que cela suffit sur la tienne.
+
+1. Fais les premiers essais garée.
+2. Au premier voyant inhabituel, arrête-toi dès que possible, puis retire le boîtier.
+3. Retire-le aussi quand la voiture reste garée longtemps.
+
+Les trajets marchent sans boîtier, avec le GPS seul.
+
 ## Si ça coince
 
 | L'app affiche | À faire |
