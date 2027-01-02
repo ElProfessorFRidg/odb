@@ -74,13 +74,16 @@ extension Grandeur {
     }
 }
 
+/// Provisoire : quatre variantes comparées par l'audit d'accessibilité.
+let essai = UserDefaults.standard.string(forKey: "essai") ?? ""
+
 // MARK: Surfaces et boutons
 
 extension View {
     /// Fond de carte : un dégradé très léger et un fin contour.
     func surface(_ forme: some InsettableShape) -> some View {
         background {
-            forme.fill(LinearGradient(colors: [Color(Palette.surfaceHaute), Color(Palette.surface)], startPoint: .top, endPoint: .bottom))
+            forme.fill(LinearGradient(colors: [Color(essai == "B" ? Palette.surfaceHaute : Palette.surface), Color(Palette.surface)], startPoint: .top, endPoint: .bottom))
                 .overlay { forme.strokeBorder(Color(Palette.lisere)) }
         }
     }

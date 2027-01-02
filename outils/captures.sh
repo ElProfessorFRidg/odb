@@ -47,8 +47,6 @@ captures() {
   xcrun simctl install "$T" "$APP"
   ATTENTE=13 capture prechauffage -demo bonne
   rm "$S/prechauffage.png"
-  xcrun simctl terminate "$T" $ID; xcrun simctl launch "$T" $ID -demo bonne -ecran historique > /dev/null; sample Volta208 4 -file build/profil.txt > /dev/null 2>&1 || true
-  echo "PROFIL"; sed -n '/Call graph/,/Thread_.*$/p;' build/profil.txt | head -3; awk '/Call graph/{g=1} /Total number/{g=0} g' build/profil.txt | sed -n '1,900p' | cut -c1-330; echo "FIN PROFIL"
   for A in sombre clair; do
     for E in accueil detail12V detailPack historique historiquePack saisie reglages seuils; do capture "$E-$A" -demo bonne -ecran $E -apparence $A; done
     ATTENTE=8 capture "direct-$A" -demo bonne -ecran direct -apparence $A
@@ -97,6 +95,7 @@ lancement() { xcrun simctl launch --terminate-running-process "$T" $ID -AppleLan
 apercu() {
   S=$S/apercu; mkdir -p "$S"
   xcrun simctl install "$T" "$APP"
+  teste testEssai; return
   ATTENTE=13 capture accueil-sombre -demo bonne -apparence sombre
   for E in detail12V detailPack historique saisie reglages seuils direct boitiers diagnostic etalonnage; do capture "$E-sombre" -demo bonne -ecran $E -apparence sombre; done
   for E in accueil historique detail12V; do capture "$E-clair" -demo bonne -ecran $E -apparence clair; done

@@ -143,6 +143,22 @@ final class ParcoursTests: XCTestCase {
         XCTAssertFalse(app.buttons["Connecter mon boîtier"].exists, "Le boîtier choisi est oublié")
     }
 
+    /// Provisoire : compare quatre variantes de surface et d'icône.
+    @MainActor func testEssai() throws {
+        for v in ["A", "B", "C", "D"] {
+            for ecran in ["saisie", "reglages", "seuils", "etalonnage"] {
+                let app = lancer("-demo", "faible", "-ecran", ecran, "-apparence", "sombre", "-essai", v)
+                XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: attente))
+                sleep(1)
+                print("AUDIT \(v) \(ecran)")
+                try app.performAccessibilityAudit(for: .contrast) { p in
+                    print("AUDIT \(v) \(ecran) | \(p.compactDescription) | \(p.element?.label ?? "-") | \(p.element?.elementType.rawValue ?? 0) | \(p.element?.frame ?? .zero) | \(p.detailedDescription)")
+                    return true
+                }
+            }
+        }
+    }
+
     /// Contrastes, zones de touche, noms VoiceOver : l'audit d'Apple sur chaque écran.
     @MainActor func test3Accessibilite() throws {
         continueAfterFailure = true
