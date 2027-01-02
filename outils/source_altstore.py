@@ -1,10 +1,12 @@
 """La source AltStore de Volta 208, réécrite à partir des releases GitHub (docs/PUBLICATION.md).
 
+  neuve <tag> <releases.json>         refuse un numéro déjà publié, ou plus bas qu'un autre
   infos <ipa>                         ce que contient l'IPA (version, build, Bundle ID, taille, autorisations)
   verifier <tag> <ipa> <infos>        refuse une IPA qui ne correspond pas au tag, ou déjà signée
   notes <tag>                         les nouveautés de cette version, lues dans NOUVEAUTES.md
   ecrire <releases.json> <dossier>    écrit source.json et source-beta.json
   controler <source.json>             télécharge les en-têtes de chaque IPA et compare les tailles
+  derniere <source.json> <fichier>    télécharge l'IPA la plus récente de la source
 """
 import json
 import os
@@ -25,10 +27,20 @@ RACINE = Path(__file__).resolve().parent.parent
 
 
 def lire_tag(tag):
+    """Le numéro inscrit dans l'IPA, sans le suffixe de bêta, et le canal."""
     m = TAG.match(tag)
     if not m:
         raise SystemExit(f"Tag refusé : {tag} (attendu v1.2.3 ou v1.2.3-beta.1)")
     return ".".join(m.group(1, 2, 3)), m.group(4) is not None
+
+
+def neuve(tag, releases):
+    """KSign ne compare que le numéro, pas le build : une bêta 0.1.0 après une autre bêta 0.1.0 passerait inaperçue."""
+    def rang(t):
+        return [int(n) for n in lire_tag(t)[0].split(".")]
+    haut = max((r["tag_name"] for r in releases if TAG.match(r["tag_name"]) and not r.get("draft")), key=rang, default=None)
+    if haut and rang(tag) <= rang(haut):
+        raise SystemExit(f"{tag} refusé : {haut} est déjà publiée, prends un numéro plus haut")
 
 
 def infos(ipa):
@@ -142,9 +154,23 @@ def controler(fichier):
         print(f"{v['marketingVersion']} (build {v['buildVersion']}) : lien et taille corrects")
 
 
+def derniere(fichier, sortie):
+    """La copie servie à une adresse fixe. Elle est recontrôlée : jamais d'IPA signée."""
+    v = json.loads(Path(fichier).read_text())["apps"][0]["versions"][0]
+    with urllib.request.urlopen(v["downloadURL"], timeout=60) as r:
+        Path(sortie).write_bytes(r.read())
+    vu = infos(sortie)
+    if vu["signee"] or (vu["bundleIdentifier"], vu["version"], vu["buildVersion"], vu["size"]) != \
+            (BUNDLE_ID, v["version"], v["buildVersion"], v["size"]):
+        Path(sortie).unlink()
+        raise SystemExit(f"{v['downloadURL']} ne correspond pas à la source, ou est signée")
+
+
 if __name__ == "__main__":
     action, *args = sys.argv[1:]
-    if action == "infos":
+    if action == "neuve":
+        neuve(args[0], json.loads(Path(args[1]).read_text()))
+    elif action == "infos":
         print(json.dumps(infos(args[0]), ensure_ascii=False, indent=2))
     elif action == "verifier":
         verifier(*args)
@@ -157,5 +183,7 @@ if __name__ == "__main__":
         print(*ecrire(json.loads(Path(args[0]).read_text()), args[1], telecharger))
     elif action == "controler":
         controler(args[0])
+    elif action == "derniere":
+        derniere(*args)
     else:
         raise SystemExit(__doc__)

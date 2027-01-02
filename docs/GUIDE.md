@@ -4,9 +4,9 @@ Il te faut ton iPhone, le Vgate iCar Pro et la voiture. Compte 10 minutes.
 
 ## 1. Installer
 
-**Avec KSign.** Télécharge `Volta208.ipa` depuis la [dernière release](https://github.com/ElProfessorFRidg/odb/releases), ouvre-la dans KSign, signe-la avec ton certificat, installe-la. Garde l'identifiant `com.elprofessorfridg.volta208` : s'il change, l'app s'installe en double et l'historique semble perdu.
+**Avec KSign.** Télécharge [`Volta208.ipa`](https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/Volta208.ipa) (toujours la dernière version), ouvre-la dans KSign, signe-la avec ton certificat, installe-la. Garde l'identifiant `com.elprofessorfridg.volta208` : s'il change, l'app s'installe en double et l'historique semble perdu.
 
-**Avec AltStore.** Dans Sources, ajoute cette adresse, puis installe Volta 208 :
+**Avec AltStore, ou les sources de KSign.** Dans Sources, ajoute cette adresse, puis installe Volta 208 :
 
 ```
 https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/source-beta.json

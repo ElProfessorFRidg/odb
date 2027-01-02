@@ -50,6 +50,35 @@ class TestSource(unittest.TestCase):
             with self.subTest(kw), self.assertRaises(SystemExit):
                 self.controle(**kw)
 
+    def test_chaque_publication_monte_de_numero(self):
+        publiees = [{"tag_name": t} for t in ("v0.1.9-beta.1", "v0.1.10-beta.1", "v0.1.0", "essai")]
+        for tag in ("v0.1.11-beta.1", "v0.1.11", "v0.2.0"):
+            s.neuve(tag, publiees)
+        s.neuve("v0.1.0-beta.1", [])
+        for tag in ("v0.1.10-beta.2", "v0.1.10", "v0.1.9", "v0.0.99"):
+            with self.subTest(tag), self.assertRaises(SystemExit):
+                s.neuve(tag, publiees)
+
+    def test_derniere_ipa_copiee(self):
+        f = ipa(self.d)
+        v = s.infos(f)
+        source = self.d / "s.json"
+        for change, refuse in (({}, False), ({"buildVersion": "8"}, True), ({"size": 1}, True)):
+            source.write_text(json.dumps({"apps": [{"versions": [
+                {**v, "downloadURL": f.as_uri(), **change}]}]}))
+            with self.subTest(change):
+                if refuse:
+                    with self.assertRaises(SystemExit):
+                        s.derniere(source, self.d / "c.ipa")
+                    self.assertFalse((self.d / "c.ipa").exists())
+                else:
+                    s.derniere(source, self.d / "c.ipa")
+                    self.assertEqual((self.d / "c.ipa").read_bytes(), f.read_bytes())
+        signee = ipa(self.d, signee=True)
+        source.write_text(json.dumps({"apps": [{"versions": [{**s.infos(signee), "downloadURL": signee.as_uri()}]}]}))
+        with self.assertRaises(SystemExit):
+            s.derniere(source, self.d / "c.ipa")
+
     def test_beta_seule_ne_touche_pas_la_source_stable(self):
         self.assertEqual(s.ecrire([release("v1.0.0-beta.1", 3)], self.d, lire), ["source-beta.json"])
         self.assertFalse((self.d / "source.json").exists())

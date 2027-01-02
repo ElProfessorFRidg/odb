@@ -5,6 +5,8 @@
 
 `publier.yml` refuse une version déjà publiée, puis appelle `build.yml`, qui teste, compile une fois, crée le tag et la release. Ensuite `source.yml` réécrit la branche `altstore-source` à partir de toutes les releases. Ne modifie jamais cette branche à la main.
 
+- Chaque publication, bêta comprise, prend un nouveau numéro à trois chiffres : après `0.1.1-beta.1` vient `0.1.2-beta.1` ou `0.1.2`. KSign ne compare que ce numéro, pas le build. `publier.yml` refuse un numéro déjà pris.
+- La branche `altstore-source` garde aussi une copie de la dernière IPA, bêta comprise, à l'adresse `https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/Volta208.ipa`.
 - Une bêta ne change que `source-beta.json`.
 - Une version stable change `source.json`. Elle apparaît aussi dans `source-beta.json`, sinon un testeur resterait bloqué sur la bêta.
 - Version, build, Bundle ID, taille et autorisations viennent de l'IPA finale. Une IPA signée est refusée.

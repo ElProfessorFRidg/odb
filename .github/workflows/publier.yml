@@ -24,10 +24,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: tag
         name: Version neuve, avec ses nouveautés
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v$(cat VERSION)"
           python3 outils/source_altstore.py notes "$TAG"
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then echo "$TAG existe déjà"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          python3 outils/source_altstore.py neuve "$TAG" releases.json
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   publication:

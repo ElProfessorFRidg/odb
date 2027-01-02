@@ -13,8 +13,8 @@ App iPhone qui lit les deux batteries d'une Peugeot e-208 électrique par Blueto
 
 ## Installer
 
-- **AltStore** : ajoute la source `https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/source-beta.json`
-- **KSign** : prends l'IPA de la [dernière release](https://github.com/ElProfessorFRidg/odb/releases) et signe-la. L'IPA publiée n'est jamais signée.
+- **AltStore ou KSign** : ajoute la source `https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/source-beta.json`
+- **Fichier** : télécharge [Volta208.ipa](https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/Volta208.ipa), toujours la dernière version, et signe-la. L'IPA publiée n'est jamais signée. Les anciennes sont dans les [releases](https://github.com/ElProfessorFRidg/odb/releases).
 
 Le [guide](docs/GUIDE.md) tient sur une page : installation, premier relevé, dépannage.
 

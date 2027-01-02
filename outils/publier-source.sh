@@ -21,6 +21,8 @@ gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
 for F in $(python3 outils/source_altstore.py ecrire releases.json "$D"); do
   python3 outils/source_altstore.py controler "$D/$F"
 done
+# Toujours la dernière version, bêta comprise, à une adresse qui ne change pas.
+python3 outils/source_altstore.py derniere "$D/source-beta.json" "$D/Volta208.ipa"
 cd "$D"
 git add -A
 if git diff --cached --quiet; then echo "Source déjà à jour."; exit 0; fi
