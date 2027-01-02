@@ -113,6 +113,22 @@ extension Trace {
     }
 }
 
+extension Trace {
+    public enum Coin: CaseIterable, Sendable { case hautDroite, hautGauche, basDroite }
+
+    /// Le coin de la carte où un bouton ne cache pas le tracé. Le bas à gauche est pris par le nom de Plans.
+    public static func coinLibre(_ p: [Position], largeur: Double = 366, hauteur: Double = 267, marge: Double = 1.34) -> Coin {
+        guard let s = p.map(\.latitude).min(), let n = p.map(\.latitude).max(), let o = p.map(\.longitude).min(), let e = p.map(\.longitude).max() else { return .hautDroite }
+        let k = cos((s + n) / 2 * .pi / 180)
+        let echelle = min(largeur / max((e - o) * k * marge, 1e-9), hauteur / max((n - s) * marge, 1e-9))
+        func proche(_ c: Coin) -> Double {
+            let x = (c == .hautGauche ? -1 : 1) * (largeur / 2 - 36), y = (c == .basDroite ? -1 : 1) * (hauteur / 2 - 36)
+            return p.map { hypot(($0.longitude - (o + e) / 2) * k * echelle - x, ($0.latitude - (s + n) / 2) * echelle - y) }.min()!
+        }
+        return Coin.allCases.first { proche($0) > 60 } ?? Coin.allCases.max { proche($0) < proche($1) }!
+    }
+}
+
 extension Trajet {
     /// Tout ce qui se déduit des points enregistrés.
     public mutating func resumer(_ points: [PointGPS], _ energies: [PointEnergie]) {

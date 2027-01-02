@@ -36,14 +36,14 @@ public enum ExportTrajets {
         func date(_ d: Date?, _ format: String) -> String { f.dateFormat = format; return d.map(f.string) ?? "" }
         func n(_ v: Double?, _ max: Int = 1) -> String { v.map { String(format: "%.\(max)f", $0).replacingOccurrences(of: ".", with: ",") } ?? "" }
         let entete = ["date", "debut", "fin", "depart", "arrivee", "usage", "distance_km", "duree_min", "vitesse_moyenne_kmh", "vitesse_max_kmh", "arret_min", "montee_m", "descente_m",
-                      "kwh_utilises", "kwh_recuperes", "kwh_100km", "charge_depart", "charge_arrivee", "remarque"]
+                      "kwh_utilises", "kwh_recuperes", "recupere_pourcent", "kwh_100km", "charge_depart", "charge_arrivee", "freinages_forts", "remarque"]
         return CSV.fichier([entete] + trajets.sorted { $0.debut < $1.debut }.map { t in
             let b = t.bilan, e = b.energie.flatMap { $0.complete ? $0 : nil }
             let remarques = [t.verdict == .aConfirmer ? "à confirmer" : nil, t.debutManque ? "début manqué" : nil, t.finManquee ? "fin manquée" : nil,
                              b.distanceSansGPS > 0 ? "\(n(b.distanceSansGPS / 1000)) km sans GPS, non comptés" : nil].compactMap { $0 }
             return [date(t.debut, "dd/MM/yyyy"), date(t.debut, "HH:mm"), date(t.fin, "HH:mm"), CSV.champ(masquer ? "" : nom(t.depart) ?? ""), CSV.champ(masquer ? "" : nom(t.arrivee) ?? ""),
                     t.usage.rawValue, n(b.distance / 1000), n(t.duree / 60, 0), n(t.vitesseMoyenne.map { $0 * 3.6 }, 0), n(b.vitesseMax * 3.6, 0), n(b.tempsArret / 60, 0),
-                    n(b.montee, 0), n(b.descente, 0), n(e?.utilisee, 2), n(e?.recuperee, 2), n(b.consommation), n(b.energie?.chargeDepart, 0), n(b.energie?.chargeArrivee, 0),
+                    n(b.montee, 0), n(b.descente, 0), n(e?.utilisee, 2), n(e?.recuperee, 2), n(e?.part.map { $0 * 100 }, 0), n(b.consommation), n(b.energie?.chargeDepart, 0), n(b.energie?.chargeArrivee, 0), b.freinages.map(String.init) ?? "",
                     CSV.champ(remarques.joined(separator: ", "))]
         })
     }

@@ -8,6 +8,7 @@ import VoltaCoeur
 /// Le tracé, coloré selon la vitesse. Aucun point n'est relié par-dessus un passage sans GPS.
 struct CarteTrajet: View {
     let points: [PointGPS]
+    var freinages: [Freinage] = []
     var choisi: PointGPS?
     var libre = false
     @State private var troncons: [Troncon] = []
@@ -27,6 +28,9 @@ struct CarteTrajet: View {
             }
             ForEach(Array(troncons.enumerated()), id: \.offset) { _, t in
                 MapPolyline(coordinates: t.positions.map(\.coordonnees)).stroke(Color(t.allure.encre), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(freinages) { f in
+                Annotation("Freinage fort", coordinate: f.position.coordonnees) { MarqueFreinage(taille: 21) }.annotationTitles(.hidden)
             }
             if let a = points.first { bout(a, "Départ", "circle.circle.fill") }
             if let b = points.last { bout(b, "Arrivée", "flag.checkered.circle.fill") }
@@ -52,6 +56,16 @@ struct CarteTrajet: View {
     }
 }
 
+/// Le même repère sur la carte et sur la courbe.
+struct MarqueFreinage: View {
+    var taille: CGFloat = 17
+    var body: some View {
+        Image(systemName: "exclamationmark").font(.system(size: taille * 0.6, weight: .black)).foregroundStyle(Color(Palette.fond))
+            .frame(width: taille, height: taille).background(Color(Affichage12V.surveiller.encre), in: .circle)
+            .overlay { Circle().strokeBorder(Color(Palette.fond), lineWidth: 2) }
+    }
+}
+
 /// Les cinq allures, et les vitesses qui les séparent.
 private struct Legende: View {
     var body: some View {
@@ -74,6 +88,7 @@ private struct Legende: View {
 /// La vitesse au fil du trajet. Le doigt la parcourt, et le point suit sur la carte.
 struct CourbeVitesse: View {
     let complet: TrajetComplet
+    var freinages: [Freinage] = []
     @Binding var choix: Date?
     var hauteur: CGFloat = 144
     @State private var segments: [[PointGPS]] = []
@@ -108,6 +123,9 @@ struct CourbeVitesse: View {
                         .foregroundStyle(couleurs).alignsMarkStylesWithPlotArea()
                         .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 }
+            }
+            ForEach(freinages) { f in
+                PointMark(x: .value("Heure", f.date), y: .value("Vitesse", f.avant * 3.6)).symbol { MarqueFreinage() }
             }
             if let p = complet.point(a: choix) {
                 RuleMark(x: .value("Heure", p.date)).foregroundStyle(Color(Palette.texteDoux)).lineStyle(StrokeStyle(lineWidth: 1))
@@ -155,6 +173,7 @@ extension TrajetComplet {
 /// La vitesse sous le doigt, sinon la moyenne du trajet.
 private struct VitesseVue: View {
     let complet: TrajetComplet
+    let freinages: [Freinage]
     @Binding var choix: Date?
 
     var body: some View {
@@ -170,7 +189,7 @@ private struct VitesseVue: View {
                 } else { Text("en moyenne").font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)) }
             }
             .foregroundStyle(Color(Palette.texte))
-            CourbeVitesse(complet: complet, choix: $choix)
+            CourbeVitesse(complet: complet, freinages: freinages, choix: $choix)
         }
         .sensoryFeedback(.selection, trigger: p.map { Allure($0.vitesse ?? 0) })
         .carte(17)
@@ -193,7 +212,7 @@ private struct EnergieVue: View {
             }
             let haut = max(e?.utilisee ?? 0, e?.recuperee ?? 0, 0.001)
             barre("Utilisés", e?.utilisee, haut, Palette.marqueVive)
-            barre("Récupérés", e?.recuperee, haut, Affichage12V.enCharge.encre)
+            barre("Récupérés", e?.recuperee, haut, Affichage12V.enCharge.encre, part: e?.part)
             if e == nil, let c = bilan.energie?.couverture, c > 0 {
                 Text("Boîtier lu sur \(Textes.nombre(c * 100, max: 0)) % du trajet").font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
@@ -204,11 +223,12 @@ private struct EnergieVue: View {
 
     private func charge(_ v: Double?) -> String { v.map { Textes.nombre($0, max: 0) } ?? "–" }
 
-    private func barre(_ nom: String, _ v: Double?, _ haut: Double, _ couleur: Teinte) -> some View {
+    private func barre(_ nom: String, _ v: Double?, _ haut: Double, _ couleur: Teinte, part: Double? = nil) -> some View {
         VStack(spacing: F.xxs) {
-            HStack {
+            HStack(alignment: .firstTextBaseline, spacing: F.xs) {
                 Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux))
-                Spacer()
+                Spacer(minLength: 0)
+                if let part { Text("\(Textes.nombre(part * 100, max: 0)) %").font(.large(.title3)).monospacedDigit().foregroundStyle(Color(couleur)) }
                 Valeur(texte: v.map { "\(Textes.nombre($0, min: 1, max: $0 < 1 ? 2 : 1)) kWh" } ?? "–", police: .large(.subheadline), unite: .large(.caption))
             }
             GeometryReader { g in
@@ -232,6 +252,9 @@ struct DetailTrajetVue: View {
     @Environment(\.dismiss) private var fermer
     let id: UUID
     @State private var complet: TrajetComplet?
+    @State private var freinages: [Freinage] = []
+    /// Le bouton d'agrandissement se met là où le tracé ne passe pas.
+    @State private var coin = Alignment.topTrailing
     @State private var choix: Date?
     @State private var grande = false
     @State private var couper = false
@@ -247,7 +270,7 @@ struct DetailTrajetVue: View {
                 VStack(spacing: F.s) {
                     carte
                     if t.verdict == .aConfirmer { QuestionTrajet(trajet: t, seule: true).carte(F.s) }
-                    if let complet { VitesseVue(complet: complet, choix: $choix) }
+                    if let complet { VitesseVue(complet: complet, freinages: freinages, choix: $choix) }
                     chiffres(t)
                     EnergieVue(bilan: t.bilan)
                     bouts(t)
@@ -256,13 +279,21 @@ struct DetailTrajetVue: View {
                 .padding(F.s)
             }
         }
-        .ecran(trajet.map { $0.debut.formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalized(with: nil) } ?? "Trajet")
+        .ecran(trajet.map { Textes.phrase($0.debut.formatted(.dateTime.weekday(.wide).day().month(.wide))) } ?? "Trajet")
         .toolbar { if let t = trajet { menu(t) } }
         .task(id: id) {
-            if let t = trajet { complet = await suivi.complet(t) }
+            if let t = trajet, let c = await suivi.complet(t) {
+                freinages = Freinage.reperer(c.points)
+                coin = switch Trace.coinLibre(c.points.map(\.position)) {
+                case .hautDroite: .topTrailing
+                case .hautGauche: .topLeading
+                case .basDroite: .bottomTrailing
+                }
+                complet = c
+            }
             if appli.options.ecran == .couper { couper = true }
         }
-        .fullScreenCover(isPresented: $grande) { if let complet { GrandeCarte(complet: complet) } }
+        .fullScreenCover(isPresented: $grande) { if let complet { GrandeCarte(complet: complet, freinages: freinages) } }
         .sheet(isPresented: $couper) { if let complet { CouperVue(complet: complet) { fermer() } } }
         .sheet(isPresented: $exporter) { ExportTrajetsVue(seul: trajet) }
         .alert("Nommer ce lieu", isPresented: Binding(get: { nommer != nil }, set: { if !$0 { nommer = nil } }), presenting: nommer) { b in
@@ -278,8 +309,8 @@ struct DetailTrajetVue: View {
 
     private var carte: some View {
         VStack(spacing: F.xs) {
-            ZStack(alignment: .topTrailing) {
-                if let complet { CarteTrajet(points: complet.points, choisi: complet.point(a: choix)) } else { Color(Palette.relief) }
+            ZStack(alignment: coin) {
+                if let complet { CarteTrajet(points: complet.points, freinages: freinages, choisi: complet.point(a: choix)) } else { Color(Palette.relief) }
                 BoutonRond(icone: "arrow.up.left.and.arrow.down.right", nom: "Agrandir la carte") { grande = true }
                     .background(Color(Palette.surface), in: .circle).padding(F.xs)
             }
@@ -296,8 +327,8 @@ struct DetailTrajetVue: View {
             Tuile(nom: "Durée", valeur: Textes.duree(t.duree), icone: "clock.fill")
             Tuile(nom: "Maximum", valeur: Textes.vitesse(t.bilan.vitesseMax), icone: "gauge.with.dots.needle.67percent")
             Tuile(nom: "À l’arrêt", valeur: Textes.duree(t.bilan.tempsArret), icone: "pause.circle.fill")
-            Tuile(nom: "Montée", valeur: "\(Textes.nombre(t.bilan.montee, max: 0)) m", icone: "arrow.up.right")
-            Tuile(nom: "Descente", valeur: "\(Textes.nombre(t.bilan.descente, max: 0)) m", icone: "arrow.down.right")
+            Tuile(nom: "Freinages forts", valeur: t.bilan.freinages.map { "\($0)" } ?? "–", icone: "exclamationmark.brakesignal")
+            Tuile(nom: "Dénivelé", valeur: "+\(Textes.nombre(t.bilan.montee, max: 0)) −\(Textes.nombre(t.bilan.descente, max: 0)) m", icone: "mountain.2.fill")
         }
     }
 
@@ -337,12 +368,13 @@ struct DetailTrajetVue: View {
 private struct GrandeCarte: View {
     @Environment(\.dismiss) private var fermer
     let complet: TrajetComplet
+    let freinages: [Freinage]
     @State private var choix: Date?
 
     var body: some View {
-        CarteTrajet(points: complet.points, choisi: complet.point(a: choix), libre: true).ignoresSafeArea()
+        CarteTrajet(points: complet.points, freinages: freinages, choisi: complet.point(a: choix), libre: true).ignoresSafeArea()
             .overlay(alignment: .topTrailing) { BoutonRond(icone: "xmark", nom: "Fermer") { fermer() }.background(Color(Palette.surface), in: .circle).padding(F.s) }
-            .overlay(alignment: .bottom) { VitesseVue(complet: complet, choix: $choix).padding(F.s) }
+            .overlay(alignment: .bottom) { VitesseVue(complet: complet, freinages: freinages, choix: $choix).padding(F.s) }
     }
 }
 

@@ -81,6 +81,14 @@ final class Suivi: NSObject {
         liaison.surEnergie = { [weak self] in self?.enregistreur.energie($0) }
         if reglages.actifs, !magasin.demo { demarrer() }
         if reglages.actifs || !trajets.isEmpty { chargerCommunes() }
+        completer()
+    }
+
+    /// Les trajets d'une version plus ancienne n'ont pas leurs freinages.
+    private func completer() {
+        guard trajets.contains(where: { $0.bilan.freinages == nil }) else { return }
+        let b = base
+        Task { if await Task.detached(priority: .utility, operation: { (try? b.compterFreinages()) ?? false }).value { relire() } }
     }
 
     private func chargerCommunes() {
@@ -408,6 +416,7 @@ final class Suivi: NSObject {
         for l in s.lieux ?? [] { try base.enregistrer(l) }
         relire()
         if !trajets.isEmpty { chargerCommunes() }
+        completer()
         return nouveaux.count
     }
 

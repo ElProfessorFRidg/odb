@@ -243,7 +243,11 @@ private struct TotauxVue: View {
                     if !taille.isAccessibilitySize { Spacer(minLength: F.xs) }
                     Text(nom(t.debut)).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.8)
                 }
-                ViewThatFits(in: .horizontal) { HStack(spacing: F.xxs) { puces(t) }; VStack(alignment: .leading, spacing: F.xxs) { puces(t) } }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: F.xxs) { puces(t); energie(t) }
+                    VStack(alignment: .leading, spacing: F.xxs) { HStack(spacing: F.xxs) { puces(t) }; HStack(spacing: F.xxs) { energie(t) } }
+                    VStack(alignment: .leading, spacing: F.xxs) { puces(t); energie(t) }
+                }
                 barres(l, t)
             }
             Pastilles(titre: "Totaux", choix: [(.semaine, "Semaine"), (.mois, "Mois"), (.annee, "Année")], valeur: $pas)
@@ -256,8 +260,12 @@ private struct TotauxVue: View {
     @ViewBuilder private func puces(_ t: Total) -> some View {
         Puce(texte: "\(t.nombre)", icone: "car.fill").accessibilityLabel("\(t.nombre) trajets")
         Puce(texte: Textes.duree(t.duree), icone: "clock.fill")
-        Puce(texte: t.consommation.map { Textes.consommation($0) + " kWh/100" } ?? "–", icone: "bolt.fill")
         if t.distancePro > 0 { Puce(texte: Textes.distance(t.distancePro), icone: "briefcase.fill").accessibilityLabel("Dont \(Textes.distance(t.distancePro)) pro") }
+    }
+
+    @ViewBuilder private func energie(_ t: Total) -> some View {
+        Puce(texte: t.consommation.map { Textes.consommation($0) + " kWh/100" } ?? "–", icone: "bolt.fill")
+        if let p = t.part { Puce(texte: "\(Textes.nombre(p * 100, max: 0)) %", icone: "arrow.down.left").accessibilityLabel("\(Textes.nombre(p * 100, max: 0)) % récupérés") }
     }
 
     private func barres(_ l: [Total], _ t: Total) -> some View {

@@ -21,10 +21,15 @@ public struct Total: Identifiable, Hashable, Sendable {
     /// Distance et énergie nette des seuls trajets mesurés en entier par le boîtier.
     public var distanceMesuree = 0.0
     public var energie = 0.0
+    public var utilisee = 0.0
+    public var recuperee = 0.0
+    public var freinages = 0
     public var id: Date { debut }
 
     /// En kWh pour 100 km, sur les trajets mesurés.
     public var consommation: Double? { distanceMesuree > 0 ? energie / distanceMesuree * 100_000 : nil }
+
+    public var part: Double? { utilisee > 0 ? recuperee / utilisee : nil }
 
     public init(debut: Date) { self.debut = debut }
 
@@ -33,7 +38,9 @@ public struct Total: Identifiable, Hashable, Sendable {
         nombre += 1
         distance += t.bilan.distance
         duree += t.duree
+        freinages += t.bilan.freinages ?? 0
         if t.usage == .pro { distancePro += t.bilan.distance }
+        if let e = t.bilan.energie, e.part != nil { (utilisee, recuperee) = (utilisee + e.utilisee, recuperee + e.recuperee) }
         guard let c = t.bilan.consommation else { return }
         distanceMesuree += t.bilan.distance
         energie += c * t.bilan.distance / 100_000

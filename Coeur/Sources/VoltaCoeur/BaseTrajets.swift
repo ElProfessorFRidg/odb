@@ -111,6 +111,16 @@ extension Base {
         try verrou.withLock { try lignes("SELECT fiche FROM trajets WHERE etat = 'termine' ORDER BY debut DESC").compactMap(Self.fiche) }
     }
 
+    /// Complète les trajets enregistrés par une version qui ne comptait pas les freinages. Rien d'autre ne change.
+    public func compterFreinages() throws -> Bool {
+        let l = try trajets().filter { $0.bilan.freinages == nil }
+        for var t in l {
+            t.bilan.freinages = Freinage.reperer(try points(t.id)).count
+            try enregistrer(t)
+        }
+        return !l.isEmpty
+    }
+
     public func trajetsEnCours() throws -> [Trajet] {
         try verrou.withLock { try lignes("SELECT fiche FROM trajets WHERE etat = 'enCours' ORDER BY debut").compactMap(Self.fiche) }
     }

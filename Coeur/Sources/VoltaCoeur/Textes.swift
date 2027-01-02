@@ -92,6 +92,9 @@ public enum Textes {
     /// `v` en mètres par seconde.
     public static func vitesse(_ v: Double) -> String { nombre(v * 3.6, max: 0) + "\u{00A0}km/h" }
 
+    /// Une majuscule au début, et seulement là : les mois et les jours n'en prennent pas en français.
+    public static func phrase(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
     public static func consommation(_ v: Double?) -> String { v.map { nombre($0, min: 1, max: 1) } ?? "–" }
 
     public static func tendance(_ t: Tendance) -> String {

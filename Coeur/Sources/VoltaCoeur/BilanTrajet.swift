@@ -13,6 +13,8 @@ public struct BilanTrajet: Codable, Hashable, Sendable {
     public var vitesseMax = 0.0
     public var montee = 0.0
     public var descente = 0.0
+    /// Absent des trajets enregistrés avant que l'app ne les compte.
+    public var freinages: Int?
     public var energie: BilanEnergie?
     public init() {}
 
@@ -40,6 +42,8 @@ public struct BilanEnergie: Codable, Hashable, Sendable {
     public var temperature: Double?
 
     public var complete: Bool { couverture >= 0.95 }
+    /// Ce qui est revenu dans la batterie, pour 1 kWh sorti. Absent si une partie du trajet n'a pas été lue.
+    public var part: Double? { complete && utilisee >= 0.05 ? recuperee / utilisee : nil }
 
     /// Deux lectures plus éloignées ne disent rien de ce qui s'est passé entre elles.
     static let trou: TimeInterval = 15
@@ -84,14 +88,19 @@ public struct Cumul: Codable, Sendable {
     private var vitesses: [Double] = []
     private var altitude, palier: Double?
     private var traces: [PointGPS] = []
+    /// Optionnel : un trajet commencé avec une version plus ancienne n'en a pas.
+    private var guetteur: Freinage.Guetteur?
 
     /// Sous cette vitesse, le véhicule est à l'arrêt.
     static let arret = 0.8
 
-    public init() {}
+    public init() {
+        (bilan.freinages, guetteur) = (0, Freinage.Guetteur())
+    }
 
     public mutating func ajouter(_ p: PointGPS) {
         defer { precedent = p }
+        if case .nouveau = guetteur?.ajouter(p) { bilan.freinages? += 1 }
         guard let avant = precedent, let depuis = ancre else { ancre = p; noter(p); return }
         let t = p.date.timeIntervalSince(avant.date)
         if p.coupure {

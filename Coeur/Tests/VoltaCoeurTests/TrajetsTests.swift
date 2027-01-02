@@ -528,6 +528,9 @@ struct PresentationTrajetsTests {
             if !x.energies.isEmpty { #expect((9...24).contains(try #require(b.consommation)), "\(b)") }
         }
         for (a, b) in zip(j, j.dropFirst()) { #expect(a.trajet.fin! < b.trajet.debut) }
+        // Un arrêt appuyé à l’aller, pour montrer le repère. Pas un de plus.
+        #expect(j.allSatisfy { (0...1).contains($0.trajet.bilan.freinages!) } && j.contains { $0.trajet.bilan.freinages == 1 })
+        #expect(j.compactMap(\.trajet.bilan.energie?.part).allSatisfy { (0.02...0.45).contains($0) })
         #expect(DemoTrajets.lieux.lieu(en: j[0].trajet.depart)?.nom == "Maison")
         #expect(DemoTrajets.lieux.lieu(en: Position(0, 0)) == nil)
     }

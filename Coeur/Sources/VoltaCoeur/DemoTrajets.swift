@@ -29,7 +29,7 @@ public enum DemoTrajets {
     private static func lieu(_ x: Double, _ y: Double) -> Position { Position(maison.latitude + y / 111_195, maison.longitude + x / 111_178) }
 
     public static func creer(maintenant: Date = Date(), calendrier: Calendar = .current, aConfirmer: Bool = false) -> [Jeu] {
-        let aller = route(travail), nage = route(piscine), loin = route(balade)
+        let aller = route(travail, fort: 980), nage = route(piscine), loin = route(balade, fort: 17000)
         let jour = calendrier.startOfDay(for: maintenant)
         func a(_ j: Int, _ h: Double) -> Date { calendrier.date(byAdding: .day, value: j, to: jour)!.addingTimeInterval(h * 3600) }
         // Tous passés, quelle que soit l'heure où la démo s'ouvre.
@@ -70,7 +70,8 @@ public enum DemoTrajets {
     }
 
     /// Conduit le long de la route, une position toutes les deux secondes : accélère, freine avant un virage ou un arrêt.
-    private static func route(_ etapes: [Etape]) -> [(t: Double, x: Double, y: Double, v: Double)] {
+    /// `fort` : l'arrêt, repéré par son abscisse, où le conducteur freine fort.
+    private static func route(_ etapes: [Etape], fort: Double? = nil) -> [(t: Double, x: Double, y: Double, v: Double)] {
         var ligne: [Etape] = [(0, 0, 30, 0)] + etapes
         // Arrondit les angles, sauf là où l'on s'arrête.
         for _ in 0..<3 {
@@ -83,10 +84,11 @@ public enum DemoTrajets {
             ligne = douce
         }
         // La vitesse permise à chaque sommet, puis en remontant, celle qui laisse le temps de freiner.
-        var permise = ligne.map { $0.pause > 0 ? 0 : $0.kmh / 3.6 }
+        var permise = ligne.indices.map { ligne[$0].pause > 0 ? 0 : min(ligne[$0].kmh, ligne[min($0 + 1, ligne.count - 1)].kmh) / 3.6 }
         permise[permise.count - 1] = 0
         let longueur = (1..<ligne.count).map { hypot(ligne[$0].x - ligne[$0 - 1].x, ligne[$0].y - ligne[$0 - 1].y) }
-        for i in (0..<longueur.count).reversed() { permise[i] = permise[i] == 0 ? 0 : min(permise[i], (permise[i + 1] * permise[i + 1] + 2 * 1.3 * longueur[i]).squareRoot()) }
+        func freinage(_ i: Int) -> Double { ligne[i].x == fort ? 4.6 : 1.3 }
+        for i in (0..<longueur.count).reversed() { permise[i] = permise[i] == 0 ? 0 : min(permise[i], (permise[i + 1] * permise[i + 1] + 2 * freinage(i + 1) * longueur[i]).squareRoot()) }
         var r: [(t: Double, x: Double, y: Double, v: Double)] = [(0, 0, 0, 0)]
         var t = 0.0, v = 0.0, n = 0
         for i in longueur.indices {
@@ -94,8 +96,8 @@ public enum DemoTrajets {
             var s = 0.0
             while s < longueur[i] {
                 n += 1
-                let frein = (permise[i + 1] * permise[i + 1] + 2 * 1.3 * (longueur[i] - s)).squareRoot()
-                v = max(0.8, min(v + 0.9, b.kmh / 3.6 * (1 + 0.04 * sin(Double(n) / 7)), frein))
+                let frein = (permise[i + 1] * permise[i + 1] + 2 * freinage(i + 1) * (longueur[i] - s)).squareRoot()
+                v = max(0.8, min(v + 0.9, b.kmh / 3.6 * (1 + 0.03 * sin(Double(n) / 17) + 0.015 * sin(Double(n) / 41)), frein))
                 s += v / 2
                 t += 0.5
                 if n % 4 == 0 { let k = min(1, s / longueur[i]); r.append((t, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, v)) }

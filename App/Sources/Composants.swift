@@ -213,7 +213,7 @@ struct Puce: View {
             if let icone { Image(systemName: icone).imageScale(.small) }
             Text(texte)
         }
-        .font(.system(.footnote, design: .monospaced, weight: .semibold))
+        .font(.footnote.weight(.semibold).monospacedDigit())
         .lineLimit(1)
         .foregroundStyle(encre)
         .padding(.horizontal, 11).frame(minHeight: 29)

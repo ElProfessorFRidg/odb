@@ -131,6 +131,17 @@ struct CarnetTrajetsTests {
         #expect(Trace.courbe([]).isEmpty && Trace.courbe([c.points[0]]).isEmpty)
     }
 
+    @Test func boutonLoinDuTrace() {
+        func ligne(_ a: Position, _ b: Position) -> [Position] { (0...50).map { let k = Double($0) / 50; return Position(a.latitude + (b.latitude - a.latitude) * k, a.longitude + (b.longitude - a.longitude) * k) } }
+        #expect(Trace.coinLibre(ligne(Position(1, -30), Position(0.9, -29.9))) == .hautDroite)
+        #expect(Trace.coinLibre(ligne(Position(0.9, -30), Position(0.97, -29.9))) == .hautGauche)
+        let croix = ligne(Position(0.9, -30), Position(0.97, -29.9)) + ligne(Position(0.97, -30), Position(0.94, -29.97))
+        #expect(Trace.coinLibre(croix) == .basDroite)
+        #expect(Trace.coinLibre([]) == .hautDroite && Trace.coinLibre([Position(1, -30)]) == .hautDroite)
+    }
+
+    @Test func majusculeAuDebutSeulement() { #expect(Textes.phrase("vendredi 1 janvier") == "Vendredi 1 janvier" && Textes.phrase("") == "") }
+
     // MARK: Exports
 
     @Test func masqueNeMontreNiLeDepartNiLArrivee() {
@@ -158,11 +169,15 @@ struct CarnetTrajetsTests {
         let l = ExportTrajets.csv([b, a], masquer: false, calendrier: utc, nom: noms).components(separatedBy: "\r\n")
         #expect(l.count == 4 && l[0].hasPrefix("\u{FEFF}date;debut;fin;depart"))
         #expect(l[1].contains("\"'=Maison; bleue\"") && l[1].contains(";pro;6,0;7;") && l[1].hasSuffix(";début manqué"))
-        // Sans boîtier, les colonnes d'énergie restent vides.
-        #expect(l[2].hasSuffix(";;;;;;") && l[2].contains(";perso;6,0;"))
+        #expect(l[2].contains(";perso;6,0;"))
         let masque = ExportTrajets.csv([a, b], masquer: true, calendrier: utc, nom: noms)
         #expect(!masque.contains("Maison") && masque.contains(";;;pro;"))
-        for x in l.dropLast() where !x.contains("bleue") { #expect(x.count(where: { $0 == ";" }) == 18) }
+        let m = masque.components(separatedBy: "\r\n")
+        let c = Dictionary(uniqueKeysWithValues: zip(m[0].dropFirst().components(separatedBy: ";"), m[2].components(separatedBy: ";")))
+        // Sans boîtier, les colonnes d'énergie restent vides. Les freinages, eux, viennent du GPS.
+        for x in ["kwh_utilises", "kwh_recuperes", "recupere_pourcent", "kwh_100km", "charge_depart", "charge_arrivee"] { #expect(c[x] == "") }
+        #expect(c["usage"] == "perso" && c["distance_km"] == "6,0" && c["freinages_forts"] == "0" && c["remarque"] == "")
+        for x in l.dropLast() where !x.contains("bleue") { #expect(x.count(where: { $0 == ";" }) == 20) }
     }
 
     @Test func gpxValide() throws {
