@@ -43,13 +43,15 @@ public struct Trame: Codable, Sendable, Hashable, Identifiable {
 }
 
 /// Comment l'app lit la voiture, du plus discret au plus complet.
-public enum ModeLecture: String, Codable, CaseIterable, Sendable {
+public enum ModeLecture: String, Codable, CaseIterable, Comparable, Sendable {
     /// Rien n'est envoyé à la voiture : seulement ce qu'elle diffuse.
     case ecoute
     /// Des questions à la batterie, au moteur et au chargeur.
     case traction
     /// Les mêmes, et l'ABS.
     case freins
+
+    public static func < (a: Self, b: Self) -> Bool { allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)! }
 
     public var profil: Profil { self == .freins ? .e208Freins : .e208 }
     public var nom: String {

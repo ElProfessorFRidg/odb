@@ -336,6 +336,8 @@ private struct ChoixLecture: View {
                     .carte(F.s, rayon: F.m)
                 }
                 .buttonStyle(Pression())
+                .disabled(!liaison.permis(m))
+                .opacity(liaison.permis(m) ? 1 : 0.4)
                 .accessibilityIdentifier("mode \(m.rawValue)")
             }
         }

@@ -180,6 +180,7 @@ struct Pastilles<T: Hashable>: View {
     let titre: String
     let choix: [(valeur: T, nom: String)]
     @Binding var valeur: T
+    var permis: (T) -> Bool = { _ in true }
     @Environment(\.dynamicTypeSize) private var taille
     @Namespace private var pastille
 
@@ -215,6 +216,7 @@ struct Pastilles<T: Hashable>: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .disabled(!permis(c.valeur))
                 .accessibilityLabel(c.nom == "Temp." ? "Température" : c.nom)
                 .accessibilityAddTraits(actif ? .isSelected : [])
             }

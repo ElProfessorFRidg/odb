@@ -114,7 +114,7 @@ struct DirectVue: View {
                         if liaison.lecture.donne.contains(.roueAVG) { Chassis(tableau: t) }
                         Temperatures(tableau: t)
                         if liaison.choixLecture != nil || liaison.demo {
-                            Pastilles(titre: "Mode de lecture", choix: ModeLecture.allCases.map { (valeur: $0, nom: $0.nom) }, valeur: Binding(get: { liaison.lecture }, set: { liaison.lire($0) }))
+                            Pastilles(titre: "Mode de lecture", choix: ModeLecture.allCases.map { (valeur: $0, nom: $0.nom) }, valeur: Binding(get: { liaison.lecture }, set: { liaison.lire($0) }), permis: liaison.permis)
                         }
                     }
                     .foregroundStyle(Color(Palette.texte))

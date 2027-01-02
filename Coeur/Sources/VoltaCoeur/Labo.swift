@@ -69,7 +69,10 @@ public enum JSONLibre: Codable, Sendable, Hashable {
 
 /// Ce qu'un script a rapporté. Ni position, ni numéro de série, ni nom du boîtier.
 public struct ResultatLabo: Codable, Identifiable, Sendable, Hashable {
-    public struct Note: Codable, Sendable, Hashable { public var t: Double; public var cle: String; public var valeur: JSONLibre }
+    public struct Note: Codable, Sendable, Hashable {
+        public var t: Double; public var cle: String; public var valeur: JSONLibre
+        public init(t: Double, cle: String, valeur: JSONLibre) { (self.t, self.cle, self.valeur) = (t, cle, valeur) }
+    }
     public var id = UUID()
     public var date: Date
     public var script: String

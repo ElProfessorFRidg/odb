@@ -46,7 +46,7 @@ struct ReglagesVue: View {
                                 Button { boitiers = true } label: { Ligne("ear.fill", "Mode de lecture", "À choisir") }
                             } else {
                                 Ligne(icone: "ear.fill", nom: "Mode de lecture") {
-                                    Picker("Mode de lecture", selection: Binding(get: { liaison.lecture }, set: { liaison.lire($0) })) { ForEach(ModeLecture.allCases, id: \.self) { Text($0.nom).tag($0) } }.labelsHidden()
+                                    Picker("Mode de lecture", selection: Binding(get: { liaison.lecture }, set: { liaison.lire($0) })) { ForEach(ModeLecture.allCases.filter { liaison.permis($0) || $0 == liaison.lecture }, id: \.self) { Text($0.nom).tag($0) } }.labelsHidden()
                                 }
                             }
                             Trait()

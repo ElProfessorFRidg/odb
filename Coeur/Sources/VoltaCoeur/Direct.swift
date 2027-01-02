@@ -98,6 +98,9 @@ public struct TableauDeBord: Sendable {
         if l.quoi == .courant, let u = lue(.tension, date) { Self.ajouter(Point(date: date, valeur: u * l.valeur / 1000), a: &puissances) }
     }
 
+    /// Une autre façon de lire repart de zéro, sauf la vitesse : elle dit si la voiture roule.
+    public mutating func recommencer() { (points, puissances) = (points.filter { $0.key == .vitesse }, []) }
+
     /// Le GPS prend le relais quand le boîtier se tait.
     public mutating func recevoirGPS(_ v: Double?, _ date: Date = Date()) { vitesseGPS = v.map { Point(date: date, valeur: $0 * 3.6) } }
 

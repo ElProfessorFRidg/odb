@@ -64,7 +64,7 @@ Si l'app ne s'installe pas ou se ferme à l'ouverture, signe plutôt `Volta208-s
 
 Sur des e-208 et des voitures jumelles, des propriétaires ont vu un boîtier OBD allumer des voyants ou redémarrer les écrans, parfois en roulant. Les cas connus touchent surtout les voitures de 2024 et après. L'ABS est le calculateur le plus souvent cité. Rien ne prouve que la tienne soit à l'abri.
 
-1. Fais les premiers essais garée, et dans cet ordre : **Écoute seule**, puis **Sans l'ABS**, puis **Avec l'ABS**. Le choix est en bas de **En direct** et dans Réglages, **Mode de lecture**.
+1. Fais les premiers essais garée, et dans cet ordre : **Écoute seule**, puis **Sans l'ABS**, puis **Avec l'ABS**. Le choix est en bas de **En direct** et dans Réglages, **Mode de lecture**. En roulant, l'app n'accepte que de devenir plus discrète.
 2. Au premier voyant inhabituel, arrête-toi dès que possible, puis retire le boîtier.
 3. Retire-le aussi quand la voiture reste garée longtemps.
 

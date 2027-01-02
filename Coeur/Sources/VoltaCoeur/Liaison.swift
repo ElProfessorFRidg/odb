@@ -215,8 +215,12 @@ public final class Liaison {
         rendre(.horsDePortee)
     }
 
+    /// En roulant, l'app peut devenir plus discrète, jamais l'inverse.
+    public func permis(_ m: ModeLecture) -> Bool { !roule || m <= choixLecture ?? (demo ? .freins : .ecoute) }
+
     public func lire(_ m: ModeLecture) {
-        animer { (choixLecture, silence, tableau) = (m, false, TableauDeBord()) }
+        guard permis(m) else { return }
+        animer { (choixLecture, silence) = (m, false); tableau.recommencer() }
         try? depot.base.ecrire("lecture", m)
     }
 

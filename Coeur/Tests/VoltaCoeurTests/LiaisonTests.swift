@@ -142,6 +142,26 @@ import Testing
         #expect(l.echec == .mouvement && l.releves.isEmpty)
     }
 
+    /// En roulant, on peut couper les questions, pas en ajouter.
+    @Test func enRoulantLaLectureNePeutQueSeFaireDiscrete() {
+        let (l, _) = monter(mode: .traction)
+        l.vitesseGPS(14)
+        l.lire(.freins)
+        #expect(l.lecture == .traction && !l.permis(.freins))
+        l.lire(.ecoute)
+        #expect(l.lecture == .ecoute)
+        l.lire(.traction)
+        #expect(l.lecture == .ecoute)
+        l.vitesseGPS(0)
+        l.lire(.freins)
+        #expect(l.lecture == .freins)
+        // Premier choix fait en roulant : l'écoute, rien d'autre.
+        try? depot.base.ecrire("lecture", ModeLecture?.none)
+        let (neuve, _) = monter(mode: nil)
+        neuve.vitesseGPS(14)
+        #expect(ModeLecture.allCases.filter(neuve.permis) == [.ecoute])
+    }
+
     /// Le boîtier confirme que la voiture roule : elle reste « allumée » bien après le dernier relevé gardé.
     @Test func voitureAllumeeTantQueLeTrajetDure() async {
         let (l, _) = monter(.conduite)
