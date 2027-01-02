@@ -59,9 +59,9 @@ Si l'app ne s'installe pas ou se ferme à l'ouverture, signe plutôt `Volta208-s
 
 ## Avant de rouler avec le boîtier branché
 
-Sur des e-208 et des voitures jumelles, des propriétaires ont vu un boîtier OBD allumer des voyants ou redémarrer les écrans, parfois en roulant. Les cas connus touchent surtout les voitures de 2024 et après. Volta 208 n'interroge jamais les freins ni la direction, mais rien ne prouve que cela suffit sur la tienne.
+Sur des e-208 et des voitures jumelles, des propriétaires ont vu un boîtier OBD allumer des voyants ou redémarrer les écrans, parfois en roulant. Les cas connus touchent surtout les voitures de 2024 et après. L'ABS est le calculateur le plus souvent cité. Rien ne prouve que la tienne soit à l'abri.
 
-1. Fais les premiers essais garée.
+1. Fais les premiers essais garée, et dans cet ordre : **Écoute seule**, puis **Sans l'ABS**, puis **Tout**. Le choix est en bas de **En direct** et dans Réglages, Lecture.
 2. Au premier voyant inhabituel, arrête-toi dès que possible, puis retire le boîtier.
 3. Retire-le aussi quand la voiture reste garée longtemps.
 
@@ -82,6 +82,7 @@ Voiture arrêtée, contact mis : Réglages, **Relevé complet**.
 | --- | --- |
 | Rebranche le boîtier | Il dort. Débranche-le, rebranche-le, touche Réessayer. |
 | Mets le contact | La voiture ne répond pas quand elle dort. Mets READY, puis Réessayer. |
+| Cette voiture ne diffuse rien ici | L'écoute seule n'y marche pas. Essaie **Sans l'ABS**, garée. |
 | Bluetooth refusé | Touche Autoriser, active Bluetooth pour Volta 208. |
 | Position refusée | Touche Autoriser, puis Position, Toujours. |
 | Début manqué | iOS a réveillé l'app trop tard. Le trajet commence au premier point sûr. |

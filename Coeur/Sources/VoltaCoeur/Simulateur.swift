@@ -4,6 +4,8 @@ import Foundation
 public actor Simulateur: Boitier {
     public enum Scenario: String, CaseIterable, Sendable {
         case normal, reponseCoupee, sansReponse, deconnexion, batterieFaible, conduite
+        /// Une voiture récente : rien ne circule sur la prise sans question.
+        case silencieuse
     }
 
     public nonisolated let source = Source.demo
@@ -11,6 +13,7 @@ public actor Simulateur: Boitier {
     let delai: Duration
     private var connecte = false
     private var calculateur: Profil.Calculateur?
+    private var filtre = ""
     private var lectures = 0
     /// En secondes : une commande prend autant de temps qu'avec un vrai boîtier.
     private var temps = 5.0
@@ -64,10 +67,54 @@ public actor Simulateur: Boitier {
         throw ErreurELM.delaiDepasse
     }
 
+    /// Quelques trames, puis l'arrêt, comme un ELM327 interrompu par un caractère.
+    public func ecouter(_ t: Trame, delai attente: TimeInterval) async throws -> String {
+        guard connecte else { throw ErreurELM.deconnecte }
+        recues.append(CommandeELM.ecouter.texte)
+        guard scenario != .sansReponse, scenario != .silencieuse, filtre == t.identifiant else {
+            try await Task.sleep(for: delai)
+            temps += attente
+            return "STOPPED"
+        }
+        try await Task.sleep(for: delai)
+        temps += 0.03 + Double(min(t.periode, 1000)) / 2000
+        let ligne = t.identifiant + " " + trame(t.identifiant, t.octets).map { String(format: "%02X", $0) }.joined(separator: " ")
+        // La dernière ligne est coupée par l'arrêt.
+        return [ligne, String(ligne.prefix(11)), "STOPPED"].joined(separator: "\r")
+    }
+
+    /// Ce que la voiture diffuse. Tout est inventé.
+    private func trame(_ i: String, _ taille: Int) -> [UInt8] {
+        let c = Conduite(scenario == .conduite ? temps : 0), roule = scenario == .conduite
+        var o = [UInt8](repeating: 0, count: taille)
+        func poser(_ v: Double, _ ou: Int, _ n: Int) { let x = Int64(v.rounded()); for k in 0..<n { o[ou + k] = UInt8(truncatingIfNeeded: x >> (8 * Int64(n - 1 - k))) } }
+        let kmh = c.vitesse * 3.6, freine = moment.frein || roule && c.freine
+        switch i {
+        case "38D": poser(kmh * 100, 0, 2); poser((c.acceleration + 14) * 12.5, 4, 1)
+        case "30D": for (k, e) in [0, 0.07, -0.04, 0.03].enumerated() { poser(max(0, kmh * 100 + kmh * e), 2 * k, 2) }
+        case "3CD": poser(c.lateral * 20, 0, 2); poser(c.lacet * 10, 2, 2); poser(((freine ? c.pression : 0) + 55) * 10 * 16, 5, 2); o[6] |= freine ? 1 : 0
+        case "208": poser(c.couple * 128, 5, 2)
+        case "412": o[0] = freine ? 0x20 : 0
+        case "489": o[0] = UInt8(roule ? 3 : moment.rapport)
+        case "3AD": o[3] = roule || moment.rapport != 0 ? 0 : 1
+        case "3A8": poser(72 * 512, 4, 2)
+        case "5C3": poser(398 * 4 * 32, 0, 2)
+        case "3F4": for k in 1...7 { o[k] = UInt8(56 + k % 3) }
+        case "5C1": (o[5], o[6]) = (roule ? 77 : 58, roule ? 92 : 59)
+        case "5B2": o[2] = 74
+        case "44E": poser(14_400, 0, 2)
+        case "4A2": o[1] = moment.cable ? 0 : 0x40
+        case "552": poser(42_470, 4, 3)
+        default: break
+        }
+        return o
+    }
+
     private func repondre(_ t: String) throws -> String {
         if t == "ATZ" || t == "ATI" { return "ELM327 v2.3" }
-        if t == "ATRV" { return scenario == .batterieFaible ? "12.1V" : scenario == .conduite ? "14.4V" : "12.6V" }
-        if t.hasPrefix("ATSH") { calculateur = Profil.e208.calculateurs.first { t == "ATSH\($0.requete)" } }
+        if t == "ATRV" { return scenario == .batterieFaible ? "12.1V" : scenario == .conduite || scenario == .silencieuse ? "14.4V" : "12.6V" }
+        if t.hasPrefix("ATSH") { calculateur = Profil.e208Freins.calculateurs.first { t == "ATSH\($0.requete)" } }
+        if t.hasPrefix("ATCRA") { filtre = String(t.dropFirst(5)) }
         if t.hasPrefix("AT") { return "OK" }
 
         lectures += 1
@@ -115,6 +162,18 @@ public actor Simulateur: Boitier {
         case "VCU D8E2", "Chargeur D828": return [144]
         case "Chargeur D826": return [roule ? 33 : 18]
         case "BMS D813", "Chargeur D813": return [2]
+        case "ABS D40C": return n(moment.frein || roule && c.freine ? c.pression : 0, 1)
+        case "ABS D444": return [moment.frein || roule && c.freine ? 1 : 0]
+        case "ABS D45A": return n((c.acceleration + 40.96) * 50, 2)
+        case "ABS D415": return n((c.acceleration + 14) * 12.5, 1)
+        case "ABS D40E": return n(c.lateral * 10 + 127, 1)
+        case "ABS D40B": return n(c.lacet + 127, 1)
+        case "ABS D400", "ABS D401", "ABS D402", "ABS D403", "ABS D404": return n(c.vitesse * 360, 2)
+        case "ABS D405": return [144]
+        case "ABS D479": return [134]
+        case "ABS D426": return [roule || moment.rapport != 0 ? 0 : 1]
+        case "ABS D409": return [1]
+        case "ABS D435", "ABS D436", "ABS D437", "ABS D438", "ABS D43C": return [7]
         case "BMS D87D": return [55]
         case "BMS D817": return [60]
         case "BMS D871": return n((-94 + 500) * 128, 4)
@@ -129,7 +188,7 @@ public actor Simulateur: Boitier {
         case "BMS D442": return (0..<54).map { UInt8(55 + $0 * 5 % 6) }
         case "BMS D4B5": return (0..<108).flatMap { n((93 + Double($0 * 5 % 17) / 4) * 16, 2) }
         default:
-            let p = Profil.e208
+            let p = Profil.e208Freins
             if p.donnees.contains(where: { $0.calculateur == calculateur && $0.identifiant == did }) { return Self.valeurs[did] }
             guard let c = p.codes.first(where: { $0.calculateur == calculateur && $0.identifiant == did }) else { return nil }
             return [UInt8](repeating: 0, count: c.octets.map { $0 + (c.debut ?? 4) - 4 } ?? 2)

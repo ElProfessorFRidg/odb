@@ -12,6 +12,7 @@ extension Direct {
         case .courant: "Courant"
         case .energie: "Énergie"
         case .prise: "Prise"
+        case .pressionFrein: "Freins"
         default: code.nom
         }
     }
@@ -29,6 +30,8 @@ extension Direct {
         case .tension12V: "minus.plus.batteryblock.fill"
         case .courant12V: "headlight.low.beam.fill"
         case .prise: "ev.plug.ac.type.2"
+        case .pressionFrein: "pedal.brake.fill"
+        case .acceleration: "chart.line.uptrend.xyaxis"
         default: "thermometer.medium"
         }
     }
@@ -47,16 +50,20 @@ extension Direct {
         case .tension12V: 11...15
         case .courant12V: 0...100
         case .prise: 0...240
+        case .pressionFrein: 0...80
+        case .acceleration: -8...5
         default: -10...90
         }
     }
 
-    var decimales: Int { [.courant, .energie, .tension12V].contains(self) ? 1 : 0 }
+    var decimales: Int { [.courant, .energie, .tension12V, .acceleration].contains(self) ? 1 : 0 }
 }
 
 /// Ce que la grande courbe peut montrer.
 private enum Serie: Hashable {
     case puissance, mesure(Direct)
+    /// Cette façon de lire la voiture la donne-t-elle ?
+    func donnee(_ m: ModeLecture) -> Bool { if case .mesure(let d) = self { m.donne.contains(d) } else { m.donne.contains(.courant) } }
     var nom: String { if case .mesure(let d) = self { d.nom } else { "Batterie" } }
     var unite: String { if case .mesure(let d) = self { d.code.unite ?? "" } else { "kW" } }
     var icone: String { if case .mesure(let d) = self { d.icone } else { "bolt.car.fill" } }
@@ -73,28 +80,34 @@ struct DirectVue: View {
     @Environment(Appli.self) private var appli
     @Environment(\.dismiss) private var fermer
     @State private var choix = Serie.puissance
-    @AppStorage("directPrevenu") private var prevenu = false
 
-    private static let mesures: [Direct] = [.puissanceMoteur, .couple, .regime, .courant, .tension, .charge, .tension12V, .courant12V]
+    private static let mesures: [Direct] = [.puissanceMoteur, .couple, .regime, .pressionFrein, .acceleration, .courant, .tension, .charge, .tension12V, .courant12V]
     private static let tuiles: [Serie] = [.puissance] + mesures.map { .mesure($0) }
 
     var body: some View {
         NavigationStack {
             // Chaque seconde, même sans rien de nouveau : une valeur trop vieille s'efface.
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let t = liaison.tableau
+                let t = liaison.tableau, tuiles = Self.tuiles.filter { $0.donnee(liaison.lecture) }
+                let choix = tuiles.contains(choix) || choix == .mesure(.prise) ? choix : .mesure(.couple)
                 ScrollView {
                     VStack(spacing: F.s) {
                         Compteur(tableau: t, etat: liaison.etat).carte(F.s)
+                        if liaison.silence {
+                            Label("Cette voiture ne diffuse rien ici", systemImage: "ear.trianglebadge.exclamationmark").font(.callout.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading).carte(17)
+                                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                        }
                         Pedales(accelerateur: t.lue(.accelerateur, age: 5), freine: t.lue(.frein, age: 5).map { $0 > 0 })
                         CarteCourbe(choix: choix, tableau: t)
                         Grille {
-                            ForEach(Self.tuiles, id: \.self) { q in
-                                TuileVive(quoi: q, tableau: t, choisie: q == choix) { choix = q }
+                            ForEach(tuiles, id: \.self) { q in
+                                TuileVive(quoi: q, tableau: t, choisie: q == choix) { self.choix = q }
                             }
-                            if let v = t.lue(.prise), v > 50 { TuileVive(quoi: .mesure(.prise), tableau: t, choisie: choix == .mesure(.prise)) { choix = .mesure(.prise) } }
+                            if let v = t.lue(.prise), v > 50 { TuileVive(quoi: .mesure(.prise), tableau: t, choisie: choix == .mesure(.prise)) { self.choix = .mesure(.prise) } }
                         }
+                        if liaison.lecture.donne.contains(.roueAVG) { Chassis(tableau: t) }
                         Temperatures(tableau: t)
+                        Pastilles(titre: "Lecture", choix: ModeLecture.allCases.map { (valeur: $0, nom: $0.nom) }, valeur: Binding(get: { liaison.lecture }, set: { liaison.lire($0) }))
                     }
                     .foregroundStyle(Color(Palette.texte))
                     .padding(F.s)
@@ -110,11 +123,11 @@ struct DirectVue: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            if prevenu || appli.demo { liaison.directOuvert = true }
+            if liaison.choixLecture != nil || appli.demo { liaison.directOuvert = true }
         }
-        .alert("Premier essai : garée", isPresented: Binding(get: { !prevenu && !appli.demo && liaison.nom != nil }, set: { _ in })) {
-            Button("Compris") { prevenu = true; liaison.directOuvert = true }
-        } message: { Text("Un boîtier branché peut allumer des voyants sur certaines e-208. Si ça arrive, retire-le.") }
+        .alert("Premier essai : garée", isPresented: Binding(get: { liaison.choixLecture == nil && !appli.demo && liaison.nom != nil }, set: { _ in })) {
+            ForEach(ModeLecture.allCases, id: \.self) { m in Button(m.nom) { liaison.lire(m); liaison.directOuvert = true } }
+        } message: { Text("Interroger la voiture peut allumer des voyants sur certaines e-208 récentes, surtout l’ABS. L’écoute seule n’envoie rien. Au premier voyant, retire le boîtier.") }
         .onDisappear { liaison.directOuvert = false; UIApplication.shared.isIdleTimerDisabled = false }
     }
 }
@@ -406,6 +419,95 @@ private struct TuileVive: View {
             }
             .animation(calme ? nil : .smooth(duration: 0.4), value: ici)
         }
+    }
+}
+
+// MARK: Châssis
+
+/// La voiture vue de dessus : chaque roue et sa vitesse, la force qui pousse les passagers, et la pression des freins.
+private struct Chassis: View {
+    let tableau: TableauDeBord
+    @Environment(\.accessibilityReduceMotion) private var calme
+    private static let roues: [[Direct]] = [[.roueAVG, .roueAVD], [.roueARG, .roueARD]]
+    /// Le bord de la cible vaut 0,6 g.
+    private static let bord = 0.6
+
+    var body: some View {
+        let freins = tableau.lue(.pressionFrein, age: 15), force = self.force
+        VStack(spacing: F.s) {
+            HStack(spacing: F.s) {
+                cote(0)
+                cible(force).frame(width: 110, height: 144)
+                cote(1)
+            }
+            HStack(spacing: F.s) {
+                Image(systemName: "pedal.brake.fill").foregroundStyle(Color((freins ?? 0) > 1 ? Affichage12V.urgent.encre : Palette.texteDoux))
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color(Palette.relief))
+                        if let freins, freins > 0.5 { Capsule().fill(Color(Affichage12V.urgent.encre)).frame(width: max(F.s, g.size.width * min(1, freins / 80))) }
+                    }
+                }
+                .frame(height: F.s)
+                Text(freins.map { "\(Textes.nombre(max(0, $0), max: 0)) bar" } ?? "–").font(.large(.subheadline)).monospacedDigit().frame(minWidth: 55, alignment: .trailing)
+            }
+            .animation(calme ? nil : .smooth(duration: 0.25), value: freins)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .carte(17)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Roues et freins")
+        .accessibilityValue(dire(freins, force))
+        .accessibilityIdentifier("chassis")
+    }
+
+    /// En g : vers la gauche, vers l'avant.
+    private var force: (x: Double, y: Double)? {
+        guard let a = tableau.lue(.acceleration, age: 15) else { return nil }
+        return ((tableau.lue(.lateral, age: 15) ?? 0) / 9.81, a / 9.81)
+    }
+
+    private func cote(_ k: Int) -> some View {
+        VStack(spacing: F.l) {
+            ForEach(0..<2, id: \.self) { l in
+                let v = tableau.lue(Self.roues[l][k], age: 15)
+                VStack(spacing: 0) {
+                    Text(v.map { Textes.nombre($0, min: 1, max: 1) } ?? "–").font(.large(.title3)).monospacedDigit().contentTransition(.numericText())
+                    Text("km/h").font(.caption).foregroundStyle(Color(Palette.texteDoux))
+                }
+                .animation(calme ? nil : .snappy(duration: 0.25), value: v)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func cible(_ f: (x: Double, y: Double)?) -> some View {
+        GeometryReader { g in
+            let l = g.size.width, h = g.size.height, r = l * 0.3
+            ZStack {
+                RoundedRectangle(cornerRadius: F.l, style: .continuous).fill(Color(Palette.relief)).frame(width: l * 0.72)
+                ForEach(0..<4, id: \.self) { i in
+                    Capsule().fill(Color(Palette.texteDoux)).frame(width: F.s, height: F.l)
+                        .position(x: i % 2 == 0 ? l * 0.11 : l * 0.89, y: i < 2 ? h * 0.22 : h * 0.78)
+                }
+                ForEach([1, 0.5], id: \.self) { k in Circle().stroke(Color(Palette.lisereHaut), lineWidth: 1).frame(width: 2 * r * k, height: 2 * r * k) }
+                if let f {
+                    // Les passagers partent à l'opposé : en avant au freinage, à droite dans un virage à gauche.
+                    let n = max(1, (f.x * f.x + f.y * f.y).squareRoot() / Self.bord)
+                    Circle().fill(Color(Palette.marqueVive)).frame(width: F.s, height: F.s)
+                        .offset(x: f.x / Self.bord / n * r, y: f.y / Self.bord / n * r)
+                        .animation(calme ? nil : .spring(duration: 0.35, bounce: 0.2), value: f.x + 10 * f.y)
+                }
+            }
+            .frame(width: l, height: h)
+        }
+    }
+
+    private func dire(_ freins: Double?, _ f: (x: Double, y: Double)?) -> String {
+        var l = zip(Self.roues.joined(), ["avant gauche", "avant droite", "arrière gauche", "arrière droite"]).compactMap { d, n in tableau.lue(d, age: 15).map { "\(n) \(Textes.nombre($0, max: 0)) kilomètres-heure" } }
+        if let freins { l.append("freins \(Textes.nombre(max(0, freins), max: 0)) bars") }
+        if let f { l.append("\(f.y < 0 ? "ralentit" : "accélère") de \(Textes.nombre(abs(f.y), min: 1, max: 1)) g") }
+        return l.isEmpty ? "–" : l.joined(separator: ", ")
     }
 }
 

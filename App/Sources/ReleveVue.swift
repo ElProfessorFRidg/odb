@@ -33,7 +33,8 @@ struct RelevesVue: View {
                 Grille {
                     ForEach(ReleveComplet.Moment.allCases, id: \.self) { m in bouton(m, fait: pris.contains(m)) }
                 }
-                .disabled(liaison.copie != nil || liaison.nom == nil || suivi.enCours != nil)
+                .disabled(liaison.copie != nil || liaison.nom == nil || suivi.enCours != nil || liaison.lecture == .ecoute)
+                if liaison.lecture == .ecoute { Label("Impossible en écoute seule", systemImage: "ear.fill").foregroundStyle(Color(Palette.texte)).frame(maxWidth: .infinity, alignment: .leading).carte(17) }
                 if liaison.copieVide { Label("La voiture ne répond pas", systemImage: "moon.zzz.fill").foregroundStyle(Color(Palette.texte)).frame(maxWidth: .infinity, alignment: .leading).carte(17) }
                 if !liaison.releves.isEmpty {
                     Bloc {

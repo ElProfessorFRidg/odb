@@ -31,6 +31,10 @@ struct ReglagesVue: View {
                         }
                         if liaison.nom != nil {
                             Trait()
+                            Ligne(icone: "ear.fill", nom: "Lecture") {
+                                Picker("Lecture", selection: Binding(get: { liaison.lecture }, set: { liaison.lire($0) })) { ForEach(ModeLecture.allCases, id: \.self) { Text($0.nom).tag($0) } }.labelsHidden()
+                            }
+                            Trait()
                             NavigationLink(value: Destination.releves) { Ligne("square.stack.3d.up.fill", "Relevé complet", liaison.releves.isEmpty ? "" : "\(liaison.releves.count)") }
                         }
                         if liaison.nom != nil, !appli.demo {

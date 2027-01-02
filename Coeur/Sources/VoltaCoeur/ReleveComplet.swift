@@ -29,7 +29,7 @@ public struct ReleveComplet: Codable, Identifiable, Sendable, Hashable {
         public var refus: String?
         public var ms: Int
         public var id: String { "\(calculateur) \(identifiant)" }
-        public var code: Code? { Code.e208.first { $0.id == id } }
+        public var code: Code? { Code.tous.first { $0.id == id } }
         public var octets: [UInt8]? { brut.flatMap { ReponseELM.hexa($0) } }
     }
 

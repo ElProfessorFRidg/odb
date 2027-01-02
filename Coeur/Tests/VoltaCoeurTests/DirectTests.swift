@@ -30,7 +30,8 @@ struct DirectTests {
     @Test func chaqueValeurArriveEtResteVraisemblable() async throws {
         let s = Simulateur(.conduite)
         let l = try await conduire(s, tours: 120)
-        #expect(Set(l.map(\.quoi)) == Set(Direct.allCases))
+        // Tout, sauf les freins : ils ont leur profil et leur test.
+        #expect(Set(l.map(\.quoi)) == Set(Direct.allCases.filter { $0.code.calculateur != "ABS" }))
         let v = l.filter { $0.quoi == .vitesse }.map(\.valeur)
         #expect(v.max()! > 105 && v.max()! < 115 && v.min()! == 0)
         #expect(l.contains { $0.quoi == .puissanceMoteur && $0.valeur < -10 } && l.contains { $0.quoi == .frein && $0.valeur == 1 })

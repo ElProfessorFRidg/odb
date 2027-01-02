@@ -18,6 +18,12 @@ final class Liaison {
     /// Les valeurs de l'écran « En direct », avec leur dernière minute.
     private(set) var tableau = TableauDeBord()
     private(set) var journal = Journal()
+    /// Comment lire la voiture. Absent tant que le choix n'a pas été fait.
+    private(set) var choixLecture: ModeLecture?
+    /// La démo montre tout.
+    var lecture: ModeLecture { choixLecture ?? (magasin.demo ? .freins : .traction) }
+    /// En écoute seule, rien n'est passé sur la prise.
+    private(set) var silence = false
 
     /// Le relevé complet en cours, et ceux qui sont gardés.
     private(set) var copie: (moment: ReleveComplet.Moment, part: Double)?
@@ -43,6 +49,7 @@ final class Liaison {
         self.magasin = magasin
         journal = magasin.base.lire("journal") ?? Journal()
         releves = magasin.base.fichesReleves
+        choixLecture = magasin.base.lire("lecture")
         guard !magasin.demo, magasin.options.scenario == nil else {
             vgate = nil
             let connu: BoitierConnu? = magasin.base.lire("boitier")
@@ -130,6 +137,11 @@ final class Liaison {
         (nom, etat) = (nil, .aucun)
     }
 
+    func lire(_ m: ModeLecture) {
+        withAnimation(.snappy) { (choixLecture, silence, tableau) = (m, false, TableauDeBord()) }
+        try? magasin.base.ecrire("lecture", m)
+    }
+
     /// Le bouton « relever ».
     func relever() {
         guard !occupe else { return }
@@ -179,7 +191,7 @@ final class Liaison {
 
     /// À l'arrêt seulement : plusieurs centaines de questions d'affilée n'ont rien à faire sur une voiture qui roule.
     func copier(_ m: ReleveComplet.Moment) {
-        guard copie == nil, nom != nil, !enSuivi, tableau.vitesse()?.valeur ?? 0 < 1 else { return }
+        guard copie == nil, nom != nil, !enSuivi, lecture != .ecoute, tableau.vitesse()?.valeur ?? 0 < 1 else { return }
         withAnimation(.snappy) { (copie, copieVide) = ((moment: m, part: 0), false) }
         // Une session ouverte le fera à son prochain tour.
         if session == nil { relever() } else { demande = true }
@@ -198,7 +210,7 @@ final class Liaison {
     private func photographier(_ b: some Boitier, _ m: ReleveComplet.Moment) async throws {
         defer { withAnimation(.snappy) { copie = nil } }
         if let s = b as? Simulateur { await s.changer(.init(m)) }
-        let r = try await Lecteur().releverTout(b, m, progression: { await self.avancerCopie($0) })
+        let r = try await Lecteur(profil: lecture.profil).releverTout(b, m, progression: { await self.avancerCopie($0) })
         copieVide = r.lues == 0
         guard r.lues > 0 else { return }
         try? magasin.base.garder(r)
@@ -275,7 +287,8 @@ final class Liaison {
             demande = false
             progression = 0
             withAnimation(.snappy) { etat = .lecture }
-            guard let r = try? await lecteur.relever(b, complet: complet, seuils: magasin.seuils, progression: { await self.avancer($0) }),
+            guard let r = try? await (lecture == .ecoute ? LecteurEcoute.relever(b, seuils: magasin.seuils, progression: { await self.avancer($0) })
+                                      : lecteur.relever(b, complet: complet, seuils: magasin.seuils, progression: { await self.avancer($0) })),
                   let tension = r.mesures.first?.valeur else {
                 guard !Task.isCancelled else { return }
                 withAnimation(.snappy) { etat = vgate?.estConnecte == false ? .horsDePortee : .endormi }
@@ -325,7 +338,8 @@ final class Liaison {
         do {
             while !Task.isCancelled, enDirect || enSuivi {
                 if copie != nil { return true }
-                if let fini = enDirect ? try await montrer(b) : try await veiller(b, lecteur) { return fini }
+                let ecoute = lecture == .ecoute
+                if let fini = enDirect ? try await (ecoute ? entendre(b) : montrer(b)) : try await (ecoute ? guetter(b) : veiller(b, lecteur)) { return fini }
             }
         } catch {}
         return false
@@ -333,9 +347,10 @@ final class Liaison {
 
     private func montrer(_ b: some Boitier) async throws -> Bool? {
         let fin = Date().addingTimeInterval(300)
-        var l = LecteurDirect(), tours = 0
+        let mode = lecture
+        var l = LecteurDirect(profil: mode.profil), tours = 0
         try await l.preparer(b)
-        while enDirect, !Task.isCancelled {
+        while enDirect, mode == lecture, !Task.isCancelled {
             try await l.tourner(b) { await self.recevoir($0) }
             if let e = PointEnergie(tableau) { surEnergie(e) }
             tours += 1
@@ -351,6 +366,54 @@ final class Liaison {
         return nil
     }
 
+    /// Le tableau de bord en écoute seule.
+    private func entendre(_ b: some Boitier) async throws -> Bool? {
+        let fin = Date().addingTimeInterval(300)
+        var l = LecteurEcoute(), tours = 0
+        do { try await l.preparer(b) } catch ErreurELM.commandeInconnue { return await rienEntendu() }
+        while enDirect, lecture == .ecoute, !Task.isCancelled {
+            try await l.tourner(b) { await self.recevoir($0) }
+            if let e = PointEnergie(tableau) { surEnergie(e) }
+            tours += 1
+            if l.muet { return await rienEntendu() }
+            if silence { withAnimation(.snappy) { silence = false } }
+            if tours % 13 == 0 {
+                let allumee = try await lecteur12V(b)
+                surVoiture(allumee)
+                if !allumee { return false }
+            }
+            if Date() > fin, vgate != nil { return true }
+        }
+        return nil
+    }
+
+    /// La voiture dort, ou ne diffuse rien sur sa prise. Une pause avant de réessayer.
+    private func rienEntendu() async -> Bool {
+        withAnimation(.snappy) { silence = true }
+        for _ in 0..<13 where enDirect && lecture == .ecoute && !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+        return false
+    }
+
+    private func guetter(_ b: some Boitier) async throws -> Bool? {
+        let fin = Date().addingTimeInterval(600)
+        var l = LecteurEcoute(), tours = 0
+        try await l.preparer(b)
+        while enSuivi, !enDirect, copie == nil, lecture == .ecoute, !Task.isCancelled {
+            try await l.veiller(b) { await self.recevoir($0) }
+            if let e = PointEnergie(tableau) { surEnergie(e) }
+            tours += 1
+            if l.chargeMuette { return false }
+            if tours % 8 == 0 {
+                let allumee = try await lecteur12V(b)
+                surVoiture(allumee)
+                if !allumee { return false }
+            }
+            if Date() > fin, vgate != nil { return true }
+            try await Task.sleep(for: .seconds(5))
+        }
+        return nil
+    }
+
     private func lecteur12V(_ b: some Boitier) async throws -> Bool { try await Lecteur().tension(b).valeur > magasin.seuils.enCharge }
 
     private func recevoir(_ l: LecteurDirect.Lecture) { tableau.recevoir(l) }
@@ -361,7 +424,7 @@ final class Liaison {
         let fin = Date().addingTimeInterval(600)
         var lectures = 0
         try await lecteur.preparerDirect(b)
-        while enSuivi, !enDirect, copie == nil, !Task.isCancelled {
+        while enSuivi, !enDirect, copie == nil, lecture != .ecoute, !Task.isCancelled {
             surEnergie(PointEnergie(date: Date(), try await lecteur.lireDirect(b)))
             lectures += 1
             if lectures % 8 == 0 {

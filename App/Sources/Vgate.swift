@@ -51,6 +51,8 @@ final class Vgate: NSObject, Boitier {
     private var abonnement: CheckedContinuation<Void, Error>?
     private var reponse: CheckedContinuation<String, Error>?
     private var numero = 0
+    /// La trame guettée pendant une écoute.
+    private var attendue: Trame?
 
     var radio: Radio {
         switch central?.state {
@@ -168,24 +170,56 @@ final class Vgate: NSObject, Boitier {
     }
 
     func envoyer(_ c: CommandeELM) async throws -> String {
-        guard let appareil, appareil.state == .connected, let ecriture else { throw ErreurELM.deconnecte }
+        guard estConnecte, ecriture != nil else { throw ErreurELM.deconnecte }
         tampon.vider()
         noter("→ \(c.texte)")
         do {
             let r = try await attendreReponse(c == .reset ? 5 : 3) { (k: CheckedContinuation<String, Error>) in
                 self.reponse = k
-                let mode: CBCharacteristicWriteType = ecriture.properties.contains(.write) ? .withResponse : .withoutResponse
-                let octets = Data((c.texte + "\r").utf8)
-                let taille = max(1, appareil.maximumWriteValueLength(for: mode))
-                for i in stride(from: 0, to: octets.count, by: taille) {
-                    appareil.writeValue(octets.subdata(in: i..<min(i + taille, octets.count)), for: ecriture, type: mode)
-                }
+                self.ecrire(c.texte + "\r")
             }
             noter("← \(r)")
             return r
         } catch {
             noter("← \(error)")
             throw error
+        }
+    }
+
+    /// Le boîtier parle jusqu'à ce qu'on l'interrompe. Une espace suffit : seule, elle ne relance aucune commande, alors qu'un retour à la ligne répète la dernière.
+    func ecouter(_ t: Trame, delai: TimeInterval) async throws -> String {
+        guard estConnecte, ecriture != nil else { throw ErreurELM.deconnecte }
+        tampon.vider()
+        noter("→ \(CommandeELM.ecouter.texte)")
+        let arret = Task { [weak self] in
+            for (attente, signal) in [(delai, " "), (1, "\r")] {
+                try? await Task.sleep(for: .seconds(attente))
+                if Task.isCancelled { return }
+                self?.ecrire(signal)
+            }
+        }
+        defer { arret.cancel(); attendue = nil }
+        do {
+            let r = try await attendreReponse(delai + 3) { (k: CheckedContinuation<String, Error>) in
+                self.reponse = k
+                self.attendue = t
+                self.ecrire(CommandeELM.ecouter.texte + "\r")
+            }
+            noter("← \(r)")
+            return r
+        } catch {
+            noter("← \(error)")
+            throw error
+        }
+    }
+
+    private func ecrire(_ texte: String) {
+        guard let appareil, let ecriture else { return }
+        let mode: CBCharacteristicWriteType = ecriture.properties.contains(.write) ? .withResponse : .withoutResponse
+        let octets = Data(texte.utf8)
+        let taille = max(1, appareil.maximumWriteValueLength(for: mode))
+        for i in stride(from: 0, to: octets.count, by: taille) {
+            appareil.writeValue(octets.subdata(in: i..<min(i + taille, octets.count)), for: ecriture, type: mode)
         }
     }
 
@@ -284,7 +318,11 @@ extension Vgate: @preconcurrency CBPeripheralDelegate {
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         // Un canal essayé avant peut encore parler.
-        guard c.uuid == lecture?.uuid, let d = c.value, let r = tampon.ajouter(String(decoding: d, as: UTF8.self)) else { return }
+        guard c.uuid == lecture?.uuid, let d = c.value else { return }
+        guard let r = tampon.ajouter(String(decoding: d, as: UTF8.self)) else {
+            if let t = attendue, tampon.contient(t) { attendue = nil; ecrire(" ") }
+            return
+        }
         reponse?.resume(returning: r)
         reponse = nil
     }

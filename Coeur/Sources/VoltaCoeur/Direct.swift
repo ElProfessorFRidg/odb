@@ -10,9 +10,11 @@ public enum Direct: String, CaseIterable, Codable, Sendable {
     case batterie = "BMS D877", batterieMin = "BMS D87D", batterieMax = "BMS D817", rechargePermise = "BMS D871", puissancePermise = "BMS D873"
     case onduleur = "Moteur DC04", stator = "Moteur DC70", rotor = "Moteur DC71"
     case courant12V = "Chargeur D829", prise = "Chargeur D82B"
+    case pressionFrein = "ABS D40C", freinage = "ABS D444", acceleration = "ABS D45A", lateral = "ABS D40E", lacet = "ABS D40B"
+    case roueAVG = "ABS D402", roueAVD = "ABS D403", roueARG = "ABS D400", roueARD = "ABS D401"
 
     public var code: Code { Self.codes[self]! }
-    private static let codes = Dictionary(uniqueKeysWithValues: allCases.map { d in (d, Code.e208.first { $0.id == d.rawValue }!) })
+    private static let codes = Dictionary(uniqueKeysWithValues: allCases.map { d in (d, Code.tous.first { $0.id == d.rawValue }!) })
 
     /// Lues à chaque tour. La vitesse revient trois fois : c'est elle que l'œil suit.
     static let rapides: [Direct] = [.vitesse, .accelerateur, .frein, .puissanceMoteur, .vitesse, .couple, .regime, .vitesse]
@@ -21,6 +23,7 @@ public enum Direct: String, CaseIterable, Codable, Sendable {
         "VCU": [.rapport, .mode, .moteur, .rapport, .eauMoteur, .freinParking, .rapport, .eauTraction, .convertisseur, .rapport, .eauChauffage, .exterieur, .batterie12V],
         "BMS": [.charge, .energie, .batterie, .tension12V, .batterieMin, .batterieMax, .puissancePermise, .rechargePermise],
         "ailleurs": [.onduleur, .courant12V, .stator, .prise, .rotor],
+        "ABS": [.freinage, .roueAVG, .roueAVD, .lateral, .freinage, .roueARG, .roueARD, .lacet],
     ]
 }
 
@@ -51,6 +54,7 @@ public struct LecteurDirect: Sendable {
             let l = (Direct.lentes["ailleurs"] ?? []).filter(permis)
             if !l.isEmpty { try await lire(l[tour / 3 % l.count], b, recu) }
         }
+        for d in [.pressionFrein, .acceleration].filter(permis) + lente("ABS") { try await lire(d, b, recu) }
         tour += 1
     }
 
@@ -143,7 +147,9 @@ public enum ModeConduite: Int, CaseIterable, Sendable {
 extension PointEnergie {
     /// Ce que le tableau de bord a lu sert aussi au trajet en cours.
     public init?(_ t: TableauDeBord, _ date: Date = Date()) {
-        guard let p = t.puissance(date) else { return nil }
-        self.init(date: date, puissance: p, charge: t.lue(.charge, date), energie: t.lue(.energie, date), temperature: t.lue(.batterie, date), tension: t.lue(.tension12V, date))
+        // En écoute seule, la voiture ne diffuse pas sa puissance : la charge suffit alors.
+        let p = t.puissance(date), c = t.lue(.charge, date)
+        guard p != nil || c != nil else { return nil }
+        self.init(date: date, puissance: p, charge: c, energie: t.lue(.energie, date), temperature: t.lue(.batterie, date), tension: t.lue(.tension12V, date))
     }
 }

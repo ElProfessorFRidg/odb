@@ -323,9 +323,22 @@ final class ParcoursTests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["courbeDirect"].firstMatch.label, "Couple, dernière minute")
         XCTAssertFalse(couple.value as? String == "–")
         photo("direct-2-tuiles")
+        let chassis = app.descendants(matching: .any)["chassis"].firstMatch
+        while !chassis.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "value CONTAINS 'avant gauche' AND value CONTAINS 'bars'"), evaluatedWith: chassis)], timeout: attente) == .completed, "Pas de freins : \(String(describing: chassis.value))")
+        photo("direct-3-freins")
         app.swipeUp()
         sleep(1)
-        photo("direct-3-temperatures")
+        photo("direct-4-temperatures")
+
+        // Écoute seule : ce qui n'est pas diffusé disparaît, le reste continue.
+        let ecoute = app.buttons["Écoute seule"]
+        while !ecoute.isHittable { app.swipeUp(velocity: .slow) }
+        ecoute.tap()
+        XCTAssertTrue(app.buttons["Courant"].waitForNonExistence(timeout: attente))
+        app.swipeDown(); app.swipeDown(); app.swipeDown()
+        XCTAssertTrue(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "value CONTAINS 'kilomètres-heure'"), evaluatedWith: compteur)], timeout: attente) == .completed, "Rien en écoute : \(String(describing: compteur.value))")
+        photo("direct-5-ecoute")
         app.terminate()
 
         let garee = lancer("-demo", "bonne", "-ecran", "releves", "-apparence", "sombre")

@@ -23,6 +23,21 @@ public struct CommandeELM: Hashable, Sendable {
         self.texte = texte
     }
 
+    // MARK: Écoute seule
+
+    /// Le mode écoute de l'ELM327 : il n'émet rien sur le bus, même pas un accusé de réception. `ATCSM1` le lui impose, `ATCAF0` rend les octets tels quels.
+    /// Les espaces sont gardés : sans eux, certains boîtiers oublient l'identifiant de la trame.
+    public static let preparerEcoute = ["ATS1", "ATCAF0", "ATCSM1"].map { CommandeELM(sure: $0) }
+    public static let ecouter = CommandeELM(sure: "ATMA")
+    public static func filtrer(_ t: Trame) -> CommandeELM { CommandeELM(sure: "ATCRA\(t.identifiant)") }
+
+    /// La liste blanche de l'écoute, à part : aucune question à la voiture, aucune adresse de calculateur.
+    public init?(ecoute texte: String) {
+        let permis = Set((Self.demarrage + Self.preparerEcoute + [Self.ecouter, .tension, .identite] + Trame.e208.map(Self.filtrer)).map(\.texte))
+        guard permis.contains(texte) else { return nil }
+        self.texte = texte
+    }
+
     static func lisible(_ identifiant: String, profil: Profil = .e208) -> Bool {
         profil.donnees.contains { $0.identifiant == identifiant } || profil.codes.contains { $0.identifiant == identifiant }
     }

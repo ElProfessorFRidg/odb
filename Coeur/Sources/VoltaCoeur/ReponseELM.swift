@@ -20,6 +20,9 @@ public struct TamponELM: Sendable {
     }
 
     public mutating func vider() { recu = "" }
+
+    /// Pendant une écoute, une trame entière est déjà là : inutile d'attendre la suivante.
+    public func contient(_ t: Trame) -> Bool { ReponseELM.trame(recu, t) != nil }
 }
 
 public enum ReponseELM {
@@ -45,6 +48,11 @@ public enum ReponseELM {
         if let e = erreur(l) { throw e }
         guard let v = l.last(where: { $0.hasSuffix("V") }).flatMap({ Double($0.dropLast()) }), v > 5, v < 20 else { throw ErreurELM.illisible }
         return v
+    }
+
+    /// Les octets de la première trame entière de cet identifiant. Une ligne coupée ou d'une autre longueur est ignorée.
+    public static func trame(_ texte: String, _ t: Trame) -> [UInt8]? {
+        lignes(texte).first { $0.hasPrefix(t.identifiant) && $0.count == t.identifiant.count + 2 * t.octets }.flatMap { hexa($0.dropFirst(t.identifiant.count)) }
     }
 
     /// Octets utiles d'une réponse au service 0x22, trames ISO-TP réassemblées.
