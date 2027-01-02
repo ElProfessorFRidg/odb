@@ -89,7 +89,7 @@ struct WidgetVue: View {
     /// CarPlay, le mode veille et l'écran teinté retirent le fond orange : l'encre devient claire.
     var fond = true
 
-    private var encre: Color { Color(fond ? Palette.surMarque : Palette.texte.sombre) }
+    private var encre: Color { fond ? Color(Palette.surMarque) : Color(Palette.texte.sombre) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
