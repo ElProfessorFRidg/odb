@@ -53,8 +53,14 @@ struct LigneTrajet: View {
         if trajet.debutManque || trajet.finManquee { Text(trajet.debutManque ? "début manqué" : "fin manquée").foregroundStyle(Color(Affichage12V.surveiller.encre)) }
     }
 
+    /// À droite, ou sous le reste quand le texte est agrandi.
+    @ViewBuilder private var mesures: some View {
+        Valeur(texte: Textes.distance(trajet.bilan.distance), police: .large(.headline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))
+        if seul { Text(Textes.dureeTrajet(trajet.dureeAffichee)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) } else if trajet.usage == .pro { Text("Pro").font(.caption.weight(.bold)).foregroundStyle(Color(Palette.marque)) }
+    }
+
     var body: some View {
-        let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: F.xxs)) : AnyLayout(HStackLayout(spacing: F.s))
+        let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: F.xxs)) : AnyLayout(HStackLayout(spacing: F.s)), serre = taille > .xLarge
         d {
             Vignette(trace: trajet.trace).frame(width: seul ? 45 : F.xl, height: seul ? 45 : F.xl)
             VStack(alignment: .leading, spacing: 2) {
@@ -64,14 +70,11 @@ struct LigneTrajet: View {
                     // Ce qui ne tient pas sur une ligne passe dessous, rien n'est coupé.
                     ViewThatFits(in: .horizontal) { HStack(spacing: F.xs) { faits }; VStack(alignment: .leading, spacing: 2) { faits } }
                 }
+                if serre { HStack(alignment: .firstTextBaseline, spacing: F.s) { mesures } }
             }
             .font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             if !taille.isAccessibilitySize { Spacer(minLength: 0) }
-            VStack(alignment: taille.isAccessibilitySize ? .leading : .trailing, spacing: F.xxs) {
-                Valeur(texte: Textes.distance(trajet.bilan.distance), police: .large(.headline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))
-                if seul { Text(Textes.dureeTrajet(trajet.dureeAffichee)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) } else if trajet.usage == .pro { Text("Pro").font(.caption.weight(.bold)).foregroundStyle(Color(Palette.marque)) }
-            }
-            .layoutPriority(1)
+            if !serre { VStack(alignment: .trailing, spacing: F.xxs) { mesures }.layoutPriority(1) }
             if seul, !taille.isAccessibilitySize { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true) }
         }
         .contentShape(.rect)

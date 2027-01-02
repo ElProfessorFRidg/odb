@@ -110,6 +110,16 @@ public enum Textes {
         return [s < 60 ? nil : "\(s / 60)\u{00A0}min", s >= 60 && s % 60 == 0 ? nil : "\(s % 60)\u{00A0}s"].compactMap { $0 }.joined(separator: "\u{00A0}")
     }
 
+    /// Quelques heures rondes et toutes différentes, pour l'axe d'une courbe.
+    public static func heuresRondes(_ b: ClosedRange<Date>, _ fuseau: TimeZone = .current) -> [Date] {
+        let minutes = b.upperBound.timeIntervalSince(b.lowerBound) / 60
+        let pas = Double([1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 360].first { minutes / Double($0) <= 4 } ?? 720) * 60
+        let decalage = Double(fuseau.secondsFromGMT(for: b.lowerBound))
+        let premiere = ((b.lowerBound.timeIntervalSince1970 + decalage) / pas).rounded(.up) * pas - decalage
+        let l = stride(from: premiere, through: b.upperBound.timeIntervalSince1970, by: pas).map { Date(timeIntervalSince1970: $0) }
+        return l.isEmpty ? [b.lowerBound] : l
+    }
+
     /// `v` en mètres par seconde.
     public static func vitesse(_ v: Double) -> String { nombre(v * 3.6, max: 0) + "\u{00A0}km/h" }
 
@@ -130,8 +140,8 @@ public enum Textes {
         let v = a.valeur.map(volts) ?? ""
         switch a.type {
         case .surveiller: return ("12 V à surveiller", "Batterie 12 V à \(v) au repos. Refais un relevé demain matin.")
-        case .faible: return ("12 V faible", "Batterie 12 V à \(v) au repos. Fais-la tester.")
-        case .urgent: return ("12 V très basse", "Batterie 12 V à \(v) au repos. Recharge-la ou fais-la tester aujourd’hui.")
+        case .faible: return ("12 V faible", "Batterie 12 V à \(v) au repos. Fais‑la tester.")
+        case .urgent: return ("12 V très basse", "Batterie 12 V à \(v) au repos. Recharge‑la ou fais‑la tester aujourd’hui.")
         case .aucuneMesure: return ("Aucune mesure récente", "Fais un relevé de la 12 V, voiture à l’arrêt.")
         case .chargeBasse: return ("Charge basse", "Grosse batterie à \(a.valeur.map { valeur($0, .charge) } ?? ""). Pense à la brancher.")
         }

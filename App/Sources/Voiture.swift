@@ -14,6 +14,8 @@ struct Voiture: View {
     var lecture = false
     /// Distance parcourue en points : les roues tournent juste ce qu'il faut.
     var avance: CGFloat = 0
+    /// En route, seules les jantes se redessinent à chaque image.
+    var marche: Marche?
     /// Change pour attirer l'œil sur la 12 V.
     var appel = 0
     /// Sur un fond sombre, un trait détache la silhouette.
@@ -21,6 +23,20 @@ struct Voiture: View {
 
     /// D'où vient l'énergie, et où elle va. Le moteur entraîne les roues avant.
     enum Flux { case vers12V, versRoues, depuisRoues }
+
+    /// Le chemin déjà fait : changer de vitesse ne fait pas sauter les roues.
+    final class Marche {
+        /// En km/h.
+        var vitesse = 0.0
+        var calme = false
+        private var chemin = 0.0, avant: Date?
+        var arretee: Bool { vitesse < 1 || calme }
+        func avancer(_ d: Date) -> Double {
+            if let avant { chemin += min(0.1, max(0, d.timeIntervalSince(avant))) * vitesse * 3.4 }
+            avant = d
+            return chemin
+        }
+    }
 
     static let largeur: CGFloat = 406, hauteur: CGFloat = 144
 
@@ -69,10 +85,15 @@ struct Voiture: View {
             Circle().fill(Color(0x0D0603))
             if contour { Circle().strokeBorder(Color(0x7A4A26), lineWidth: 2 * k) }
             Circle().fill(Color(0x2A170B)).padding(9.5 * k)
-            Jante().stroke(Color(0xC98A5A), style: StrokeStyle(lineWidth: 2.4 * k, lineCap: .round)).padding(10 * k)
-                .rotationEffect(.radians(Double(avance / (32.5 * k))))
+            if let marche {
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: marche.arretee)) { t in jante(k, marche.avancer(t.date)) }
+            } else { jante(k, avance) }
         }
         .frame(width: 65 * k, height: 65 * k)
+    }
+
+    private func jante(_ k: CGFloat, _ chemin: CGFloat) -> some View {
+        Jante().stroke(Color(0xC98A5A), style: StrokeStyle(lineWidth: 2.4 * k, lineCap: .round)).padding(10 * k).rotationEffect(.radians(Double(chemin / (32.5 * k))))
     }
 }
 

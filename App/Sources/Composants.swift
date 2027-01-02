@@ -404,10 +404,10 @@ struct Reglage: View {
     @Environment(\.dynamicTypeSize) private var taille
 
     var body: some View {
-        let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: F.xs))
+        let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         d {
-            HStack(spacing: F.xs) {
-                Pictogramme(nom: icone, couleur: couleur)
+            HStack(spacing: 0) {
+                Pictogramme(nom: icone, couleur: couleur).padding(.trailing, F.xs)
                 Text(nom).fontWeight(.medium)
                 Spacer(minLength: F.xxs)
                 Valeur(texte: valeur, police: .large(.callout), unite: .large(.caption2)).contentTransition(.numericText()).layoutPriority(1)

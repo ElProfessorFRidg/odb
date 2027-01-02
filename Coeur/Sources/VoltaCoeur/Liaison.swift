@@ -42,6 +42,9 @@ public final class Liaison {
     public private(set) var manquantes: [Grandeur] = []
     /// Les valeurs de l'écran « En direct », avec leur dernière minute.
     public private(set) var tableau = TableauDeBord()
+    /// Ce qui vient d'être lu. L'écran le reprend dix fois par seconde au plus : tout redessiner à chaque valeur ralentirait la lecture.
+    @ObservationIgnored private var vif = TableauDeBord()
+    @ObservationIgnored private var affiche = (date: Date.distantPast, bientot: false)
     public private(set) var journal = Journal()
     /// Comment lire la voiture. Absent tant que le choix n'a pas été fait : rien ne lui est demandé.
     public private(set) var choixLecture: ModeLecture?
@@ -244,7 +247,8 @@ public final class Liaison {
         guard permis(m), m != choixLecture else { return }
         animer {
             (choixLecture, silence) = (m, nil)
-            tableau.recommencer()
+            vif.recommencer()
+            afficher()
             // Un relevé complet n'existe pas en écoute seule.
             if m == .ecoute { copie = nil }
         }
@@ -319,7 +323,7 @@ public final class Liaison {
     }
 
     /// Le GPS donne la vitesse quand le boîtier se tait.
-    public func vitesseGPS(_ v: Double?) { tableau.recevoirGPS(v) }
+    public func vitesseGPS(_ v: Double?) { vif.recevoirGPS(v); afficher() }
 
     // MARK: Relevés complets
 
@@ -519,7 +523,7 @@ public final class Liaison {
             for e in r.echecs where e.erreur == .illisible { journal.noter("Valeur masquée, \(e.grandeur.rawValue) : \(e.brute)") }
             let allumee = tension > seuils.enCharge, perdu = !lien.estConnecte || r.echecs.contains { $0.erreur == .deconnecte }
             voir(tension)
-            if let v = r.vitesse { tableau.recevoir(.init(quoi: .vitesse, valeur: v)) }
+            if let v = r.vitesse { recevoir(.init(quoi: .vitesse, valeur: v)) }
             if r.sourd { sourd = true }
             if mode == .ecoute, sourd { animer { silence = .boitier } }
             // La voiture a été interrogée, au-delà du boîtier.
@@ -669,7 +673,7 @@ public final class Liaison {
         try await l.preparer(b)
         while enDirect, !interrompu, !Task.isCancelled {
             try await l.tourner(b) { await self.recevoir($0) }
-            if let e = PointEnergie(tableau) { surEnergie(e) }
+            if let e = PointEnergie(vif) { surEnergie(e) }
             tours += 1
             if l.muet { return .muette }
             // Le boîtier redonne la 12 V sans interroger la voiture : dès qu'elle s'éteint, les lectures cessent, pour ne pas la garder éveillée.
@@ -689,7 +693,7 @@ public final class Liaison {
         try await l.preparer(b)
         while enDirect, !interrompu, !Task.isCancelled {
             try await l.tourner(b) { await self.recevoir($0) }
-            if let e = PointEnergie(tableau) { surEnergie(e) }
+            if let e = PointEnergie(vif) { surEnergie(e) }
             tours += 1
             if l.muet {
                 // La voiture dort, ou ne diffuse rien sur sa prise. Une pause avant de réessayer.
@@ -710,7 +714,7 @@ public final class Liaison {
         try await l.preparer(b)
         while enSuivi, !enDirect, !interrompu, !Task.isCancelled {
             try await l.veiller(b) { await self.recevoir($0) }
-            if let e = PointEnergie(tableau) { surEnergie(e) }
+            if let e = PointEnergie(vif) { surEnergie(e) }
             tours += 1
             if l.chargeMuette { return .muette }
             if tours % 8 == 0, try await !encoreAllumee(b, cable: { try await LecteurEcoute.branchee(b) }) { return .eteinte }
@@ -751,5 +755,14 @@ public final class Liaison {
         return true
     }
 
-    private func recevoir(_ l: LecteurDirect.Lecture) { tableau.recevoir(l) }
+    private func recevoir(_ l: LecteurDirect.Lecture) {
+        vif.recevoir(l)
+        // La vitesse décide de ce qui est permis : elle n'attend pas.
+        if l.quoi == .vitesse || -affiche.date.timeIntervalSinceNow >= 0.1 * echelle { return afficher() }
+        guard !affiche.bientot else { return }
+        affiche.bientot = true
+        Task { try? await pause(0.1); if affiche.bientot { afficher() } }
+    }
+
+    private func afficher() { (tableau, affiche) = (vif, (Date(), false)) }
 }

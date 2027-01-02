@@ -140,7 +140,7 @@ struct CourbeVitesse: View {
         .chartXScale(domain: bornes)
         .chartXSelection(value: $choix)
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { v in
+            AxisMarks(values: Textes.heuresRondes(bornes)) { v in
                 // Trop près du bord, l'heure serait coupée.
                 if let d = v.as(Date.self), d < bornes.upperBound.addingTimeInterval(-bornes.upperBound.timeIntervalSince(bornes.lowerBound) * 0.11) {
                     AxisValueLabel(format: .dateTime.hour().minute()).foregroundStyle(Color(Palette.texteDoux))

@@ -211,7 +211,7 @@ private struct Compteur: View {
         if let v { l.append("\(Textes.nombre(v, max: 0)) kilomètres-heure") }
         if let p { l.append("\(Textes.nombre(abs(p), max: 0)) kilowatts \(p < 0 ? "récupérés" : "consommés")") }
         if let r { l.append(r.nom) }
-        return l.joined(separator: ", ")
+        return l.isEmpty ? "aucune valeur" : l.joined(separator: ", ")
     }
 
     /// Le fond plus clair montre ce que la batterie accepte à cette température : elle récupère moins quand elle est froide ou pleine.
@@ -262,24 +262,12 @@ private struct VoitureEnRoute: View {
     let niveau: Double?
     let lecture: Bool
     @Environment(\.accessibilityReduceMotion) private var calme
-    @State private var roues = Roues()
-
-    /// Le chemin déjà fait : changer de vitesse ne fait pas sauter les roues.
-    private final class Roues {
-        var chemin = 0.0, avant: Date?
-        func avancer(_ d: Date, _ v: Double) -> Double {
-            if let avant { chemin += min(0.1, max(0, d.timeIntervalSince(avant))) * v * 3.4 }
-            avant = d
-            return chemin
-        }
-    }
+    @State private var marche = Voiture.Marche()
 
     var body: some View {
-        let p = puissance ?? 0
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: vitesse < 1 || calme)) { t in
-            Voiture(niveau: niveau ?? 0, statut: Color(Affichage12V.enCharge.encre.sombre), allumee: puissance != nil,
-                    flux: abs(p) < 2 || vitesse < 1 ? nil : p < 0 ? .depuisRoues : .versRoues, lecture: lecture, avance: roues.avancer(t.date, vitesse), contour: true)
-        }
+        let p = puissance ?? 0, flux: Voiture.Flux? = abs(p) < 2 || vitesse < 1 ? nil : p < 0 ? .depuisRoues : .versRoues
+        (marche.vitesse, marche.calme) = (vitesse, calme)
+        return Voiture(niveau: niveau ?? 0, statut: Color(Affichage12V.enCharge.encre.sombre), allumee: puissance != nil, flux: flux, lecture: lecture, marche: marche, contour: true)
     }
 }
 
@@ -338,7 +326,8 @@ private struct CarteCourbe: View {
                 Spacer(minLength: F.xs)
                 if !taille.isAccessibilitySize { nom }
             }
-            TimelineView(.animation(minimumInterval: calme ? 1 : 1 / 30)) { t in
+            // Elle avance d'un pixel à la fois : plus d'images ne se verraient pas.
+            TimelineView(.animation(minimumInterval: calme ? 1 : 1 / 15)) { t in
                 Canvas { c, taille in dessiner(c, taille, points, t.date) }
             }
             .frame(height: 110)

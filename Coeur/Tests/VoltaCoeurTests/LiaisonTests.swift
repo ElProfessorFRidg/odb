@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import VoltaCoeur
 
@@ -13,6 +14,16 @@ import Testing
     var fini = false
     func ajouter(_ m: [Mesure], fini f: Bool) { mesures += m.map { etalonnage?.appliquer($0) ?? $0 }; fini = fini || f }
     func compter(_ g: Grandeur) -> Int { mesures.count { $0.grandeur == g } }
+}
+
+/// Compte les fois où le tableau de bord se redessinerait.
+@MainActor private final class Dessins {
+    var n = 0
+    private let liaison: Liaison
+    init(_ l: Liaison) { liaison = l }
+    func suivre() {
+        withObservationTracking { _ = liaison.tableau } onChange: { Task { @MainActor in self.n += 1; self.suivre() } }
+    }
 }
 
 /// La liaison entière avec un boîtier simulé, cent fois plus vite que la réalité.
@@ -352,6 +363,24 @@ import Testing
         l.directOuvert = false
         #expect(await jusqua { l.etat == .attente })
         #expect(l.blocage == nil)
+    }
+
+    /// Une valeur toutes les quelques millisecondes ne redessine pas l'écran autant de fois. La dernière finit toujours par se montrer.
+    @Test func directNeRedessinePasAChaqueValeur() async {
+        let (l, f) = monter(.conduite, echelle: 0.2)
+        let vus = Dessins(l)
+        l.premierPlan(true)
+        l.directOuvert = true
+        #expect(await jusqua { l.tableau.vitesse() != nil })
+        vus.suivre()
+        let debut = Date(), lues = questions(f), vitesses = f.recues.count { $0 == "22D402" }
+        try? await Task.sleep(for: .milliseconds(1600))
+        let dix = Int(-debut.timeIntervalSinceNow / 0.02) + 2
+        #expect(vus.n <= dix + f.recues.count { $0 == "22D402" } - vitesses, "\(vus.n) dessins pour \(questions(f) - lues) questions")
+        #expect(questions(f) - lues > vus.n)
+        l.directOuvert = false
+        #expect(await jusqua { l.etat == .attente || l.etat == .connecte })
+        #expect(l.tableau.lue(.regime) != nil && l.tableau.lue(.charge) != nil)
     }
 
     /// Le contact vient après un long moment : tant que l'écran est ouvert, le tableau de bord l'attend, sans geste à faire.

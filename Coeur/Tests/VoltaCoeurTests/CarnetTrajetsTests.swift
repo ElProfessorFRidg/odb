@@ -70,6 +70,24 @@ struct CarnetTrajetsTests {
         #expect(Textes.couper(Textes.dureeTrajet(79)) == ("1\u{00A0}min\u{00A0}19", "s"))
     }
 
+    /// L'axe d'une courbe ne répète jamais la même heure, même pour un trajet d'une minute et demie.
+    @Test func heuresDeLAxe() {
+        let gmt = TimeZone(secondsFromGMT: 0)!, inde = TimeZone(secondsFromGMT: 19_800)!
+        func heures(_ debut: Double, _ duree: Double, _ z: TimeZone) -> [Double] { Textes.heuresRondes(T0 + debut...T0 + debut + duree, z).map { ($0.timeIntervalSince(T0) / 60) } }
+        let reste = T0.timeIntervalSince1970.truncatingRemainder(dividingBy: 43_200) / 60
+        for d in [40.0, 104, 240, 780, 3600, 7200, 40_000] {
+            for z in [gmt, inde] {
+                let h = heures(17, d, z)
+                #expect((1...5).contains(h.count) && Set(h).count == h.count, "\(d) s : \(h)")
+                #expect(h.allSatisfy { $0 * 60 >= 17 && $0 * 60 <= 17 + d })
+            }
+        }
+        #expect(heures(17, 104, gmt) == [1, 2])
+        #expect(heures(17, 780, gmt).allSatisfy { ($0 + reste).truncatingRemainder(dividingBy: 5) == 0 })
+        // Trop court pour une minute ronde : l'heure du départ.
+        #expect(heures(10, 30, gmt).count == 1)
+    }
+
     // MARK: Totaux
 
     @Test func totauxParSemaineMoisAnnee() {

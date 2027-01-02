@@ -126,6 +126,7 @@ mesurer() { # nom, puis arguments de l'app
   ATTENTE=13 capture "mesure-$nom" -demo bonne -apparence sombre "$@"
   local p; p=$(pgrep -x Volta208)
   echo "MESURE $nom : $(for i in 1 2 3 4 5; do ps -o %cpu= -p "$p"; sleep 1; done | tr '\n' ' ')"
+  top -l 2 -n 6 -o cpu -stats command,cpu | tail -6 | tr -s ' ' | tr '\n' '|'; echo
   sample "$p" 5 -file build/pile.txt > /dev/null 2>&1
   sed -n '/Call graph/,/Thread_/p' build/pile.txt | head -3
   grep -m1 -A400 'com.apple.main-thread' build/pile.txt | grep -oE '[0-9]+ [^ ].*in (Volta208|SwiftUI|SwiftUICore|CoreGraphics|RenderBox|QuartzCore|AttributeGraph|libsystem_kernel)[^ ]*' | grep -E 'Volta208|mach_msg|RenderBox' | sort -rn | cut -c1-170 | head -30

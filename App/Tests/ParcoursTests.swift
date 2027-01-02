@@ -175,9 +175,11 @@ final class ParcoursTests: XCTestCase {
         reglage.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
     }
 
-    @MainActor private func repondre(_ mot: String) {
-        let b = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", mot)).firstMatch
-        XCTAssertTrue(b.waitForExistence(timeout: attente), "iOS ne propose pas « \(mot) »")
+    /// Selon sa version, iOS écrit « Refuser » ou « Ne pas autoriser ».
+    @MainActor private func repondre(_ mots: String...) {
+        let choix = NSCompoundPredicate(orPredicateWithSubpredicates: mots.map { NSPredicate(format: "label CONTAINS[c] %@", $0) })
+        let b = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(choix).firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: attente), "iOS ne propose pas « \(mots.joined(separator: " » ou « ")) »")
         b.tap()
         XCTAssertTrue(b.waitForNonExistence(timeout: attente))
     }
@@ -478,7 +480,7 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test11NotificationsRefusees() throws {
         let app = lancer(base: "notifications", "-scenario", "batterieFaible")
         relier(app, "ecoute")
-        repondre("Ne pas autoriser")
+        repondre("Refuser", "Ne pas autoriser")
         XCTAssertTrue(accueil12V(app, "12,1 volts").waitForExistence(timeout: attente))
         app.buttons["Oui"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["alerte"].waitForExistence(timeout: attente))
