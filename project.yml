@@ -44,8 +44,11 @@ targets:
         UIDesignRequiresCompatibility: true
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: Volta 208 se connecte au boîtier branché dans la voiture pour lire l'état des deux batteries.
-        # iOS peut réveiller l'app quand le boîtier répond.
-        UIBackgroundModes: [bluetooth-central]
+        NSLocationWhenInUseUsageDescription: Volta 208 enregistre la carte, la vitesse et la distance de tes trajets. Ils restent sur l'iPhone.
+        NSLocationAlwaysAndWhenInUseUsageDescription: « Toujours » laisse un trajet démarrer seul, iPhone verrouillé. Tes trajets restent sur l'iPhone.
+        NSMotionUsageDescription: Volta 208 distingue la voiture de la marche, du vélo et du train.
+        # iOS peut réveiller l'app quand le boîtier répond, et la laisse suivre un trajet iPhone verrouillé.
+        UIBackgroundModes: [bluetooth-central, location]
     settings:
       base:
         # Ne change jamais : sinon l'app s'installe en double et l'historique semble perdu.

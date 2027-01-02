@@ -2,74 +2,87 @@ import SwiftUI
 import VoltaCoeur
 
 struct HistoriqueVue: View {
+    enum Page { case trajets, batteries }
+    @Environment(Appli.self) private var appli
+    @Environment(Suivi.self) private var suivi
+    @State private var choix: Page?
+    @State private var saisie = false
+
+    /// Le carnet d'abord, dès que les trajets sont activés.
+    private var page: Page { choix ?? (suivi.actif && ![.historique, .historiquePack].contains(appli.options.ecran) || appli.options.ecran == .trajets ? .trajets : .batteries) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: F.s) {
+                titre("Trajets", .trajets)
+                titre("Batteries", .batteries)
+                Spacer(minLength: 0)
+                if page == .batteries { BoutonRond(icone: "plus", nom: "Ajouter") { saisie = true }.surface(Capsule()).transition(.scale.combined(with: .opacity)) }
+            }
+            .frame(minHeight: F.xl)
+            .padding(.leading, F.m).padding(.trailing, F.s).padding(.vertical, F.xxs)
+            .sensoryFeedback(.selection, trigger: page)
+            Group { if page == .trajets { CarnetVue() } else { BatteriesVue() } }.transition(.opacity).racine("Historique")
+        }
+        .background(Color(Palette.fond))
+        .sheet(isPresented: $saisie) { SaisieVue() }
+    }
+
+    /// Deux titres côte à côte : celui de la page est allumé.
+    private func titre(_ nom: String, _ p: Page) -> some View {
+        Button { withAnimation(.snappy(duration: 0.3)) { choix = p } } label: {
+            Text(nom).font(.system(.title, weight: .black).width(.expanded)).foregroundStyle(Color(p == page ? Palette.texte : Palette.texteDoux))
+                .lineLimit(1).minimumScaleFactor(0.5).frame(minHeight: F.xl).contentShape(.rect)
+        }
+        .buttonStyle(Pression())
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityAddTraits(p == page ? [.isSelected, .isHeader] : [])
+    }
+}
+
+private struct BatteriesVue: View {
     @Environment(Appli.self) private var appli
     @Environment(Magasin.self) private var magasin
     @State private var grandeur = Grandeur.tension12V
     @State private var periode = Periode.mois
     @State private var modifiee: Mesure?
-    @State private var saisie = false
 
     var body: some View {
         let toutes = periode.garder(magasin.mesures.filter { $0.grandeur == grandeur })
         // En charge, la tension écraserait l'échelle : ces mesures restent dans la liste.
         let courbe = toutes.filter { magasin.etats12V[$0.id] != .enCharge }
-        VStack(spacing: 0) {
-            Entete("Historique") { BoutonRond(icone: "plus", nom: "Ajouter") { saisie = true } }
-            List {
-                VStack(spacing: F.s) {
-                    Pastilles(titre: "Valeur", choix: [(.tension12V, "12 V"), (.charge, "Charge"), (.sante, "Santé"), (.temperature, "Temp.")], valeur: $grandeur)
-                    CourbeVue(mesures: courbe, grandeur: grandeur, periode: periode,
-                              incertaines: Set(courbe.filter { magasin.etats12V[$0.id] == .incertaine }.map(\.id)), trou: grandeur == .tension12V ? 2.5 * 86400 : 5 * 86400)
-                    Pastilles(titre: "Période", choix: Periode.choix, valeur: $periode)
-                }
-                .listRowInsets(EdgeInsets(top: F.xxs, leading: F.s, bottom: F.s, trailing: F.s))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                ForEach(parMois(toutes), id: \.mois) { bloc in
-                    Section {
-                        ForEach(bloc.mesures) { m in
-                            // Seule la 12 V se saisit, donc se corrige.
-                            Group {
-                                if m.grandeur == .tension12V { Button { modifiee = m } label: { ligne(m) }.buttonStyle(.plain) } else { ligne(m) }
-                            }
-                            .swipeActions {
-                                Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { magasin.supprimer(m) } }
-                            }
+        List {
+            VStack(spacing: F.s) {
+                Pastilles(titre: "Valeur", choix: [(.tension12V, "12 V"), (.charge, "Charge"), (.sante, "Santé"), (.temperature, "Temp.")], valeur: $grandeur)
+                CourbeVue(mesures: courbe, grandeur: grandeur, periode: periode,
+                          incertaines: Set(courbe.filter { magasin.etats12V[$0.id] == .incertaine }.map(\.id)), trou: grandeur == .tension12V ? 2.5 * 86400 : 5 * 86400)
+                Pastilles(titre: "Période", choix: Periode.choix, valeur: $periode)
+            }
+            .listRowInsets(EdgeInsets(top: F.xxs, leading: F.s, bottom: F.s, trailing: F.s))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            ForEach(parMois(toutes), id: \.mois) { bloc in
+                Section {
+                    ForEach(bloc.mesures) { m in
+                        // Seule la 12 V se saisit, donc se corrige.
+                        Group {
+                            if m.grandeur == .tension12V { Button { modifiee = m } label: { ligne(m) }.buttonStyle(.plain) } else { ligne(m) }
                         }
-                    } header: {
-                        Text(bloc.mois.formatted(.dateTime.month(.wide).year()).capitalized).font(.large(.headline)).foregroundStyle(Color(Palette.texte))
+                        .swipeActions {
+                            Button("Supprimer", systemImage: "trash", role: .destructive) { withAnimation { magasin.supprimer(m) } }
+                        }
                     }
-                    .listRowBackground(Color(Palette.fond))
-                    .listRowSeparatorTint(Color(Palette.trait))
+                } header: {
+                    Text(bloc.mois.formatted(.dateTime.month(.wide).year()).capitalized).font(.large(.headline)).foregroundStyle(Color(Palette.texte))
                 }
+                .listRowBackground(Color(Palette.fond))
+                .listRowSeparatorTint(Color(Palette.trait))
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .racine("Historique")
         }
-        .background(Color(Palette.fond))
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .sheet(item: $modifiee) { SaisieVue(mesure: $0) }
-        .sheet(isPresented: $saisie) { SaisieVue() }
-        .overlay(alignment: .bottom) { annulation.padding(.bottom, BarreOnglets.place - F.s).ignoresSafeArea(.container, edges: .bottom) }
         .task { if appli.options.ecran == .historiquePack { grandeur = .charge } }
-    }
-
-    @ViewBuilder private var annulation: some View {
-        if let m = magasin.supprimee {
-            HStack {
-                Text("Mesure supprimée").foregroundStyle(Color(Palette.texte))
-                Spacer()
-                Button("Annuler") { withAnimation { magasin.annulerSuppression() } }.fontWeight(.bold).frame(minHeight: F.xl)
-            }
-            .padding(.horizontal, F.m)
-            .background { Capsule().fill(Color(Palette.relief)).overlay { Capsule().strokeBorder(Color(Palette.lisere)) } }
-            .padding(F.s)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: m.id) {
-                try? await Task.sleep(for: .seconds(13))
-                if !Task.isCancelled { withAnimation { magasin.oublierSuppression() } }
-            }
-        }
     }
 
     private func parMois(_ m: [Mesure]) -> [(mois: Date, mesures: [Mesure])] {

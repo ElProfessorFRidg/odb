@@ -104,6 +104,36 @@ struct BarreOnglets: View {
     }
 }
 
+/// La dernière suppression se reprend pendant 13 secondes, sur tous les onglets.
+struct Annulation: View {
+    @Environment(Magasin.self) private var magasin
+    @Environment(Suivi.self) private var suivi
+
+    var body: some View {
+        if let t = suivi.supprime {
+            barre("Trajet supprimé", t.id, suivi.annulerSuppression, suivi.oublierSuppression)
+        } else if let m = magasin.supprimee {
+            barre("Mesure supprimée", m.id, magasin.annulerSuppression, magasin.oublierSuppression)
+        }
+    }
+
+    private func barre(_ texte: String, _ id: UUID, _ annuler: @escaping () -> Void, _ oublier: @escaping () -> Void) -> some View {
+        HStack {
+            Text(texte).foregroundStyle(Color(Palette.texte))
+            Spacer()
+            Button("Annuler") { withAnimation(.snappy) { annuler() } }.fontWeight(.bold).frame(minHeight: F.xl)
+        }
+        .padding(.horizontal, F.m)
+        .background { Capsule().fill(Color(Palette.relief)).overlay { Capsule().strokeBorder(Color(Palette.lisere)) } }
+        .padding(.horizontal, F.s)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .task(id: id) {
+            try? await Task.sleep(for: .seconds(13))
+            if !Task.isCancelled { withAnimation(.snappy) { oublier() } }
+        }
+    }
+}
+
 /// Choix en pastilles. Le fond orange glisse vers l'option active.
 struct Pastilles<T: Hashable>: View {
     let titre: String

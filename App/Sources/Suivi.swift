@@ -1,0 +1,403 @@
+import AVFAudio
+import CoreLocation
+import CoreMotion
+import Observation
+import SwiftUI
+import UIKit
+import VoltaCoeur
+
+/// Le choix de l'utilisateur. Rien n'est demandé à iOS tant que les trajets sont coupés.
+struct ReglagesTrajets: Codable, Equatable {
+    enum Conservation: Int, Codable, CaseIterable {
+        case toujours = 0, troisAns = 36, unAn = 12, troisMois = 3
+        var nom: String {
+            switch self {
+            case .toujours: "Toujours"
+            case .troisAns: "3 ans"
+            case .unAn: "1 an"
+            case .troisMois: "3 mois"
+            }
+        }
+        var limite: Date? { self == .toujours ? nil : Calendar.current.date(byAdding: .month, value: -rawValue, to: Date()) }
+    }
+    var actifs = false
+    var conservation = Conservation.toujours
+}
+
+/// Fait le lien entre iOS et le détecteur : réveils économes, GPS, activité, boîtier. Toute décision est prise dans le cœur, qui est testé.
+@MainActor @Observable
+final class Suivi: NSObject {
+    enum Acces { case aDemander, refuse, enUtilisation, approximatif, toujours }
+
+    private let magasin: Magasin
+    private let liaison: Liaison
+    private let enregistreur: Enregistreur
+    /// Absent en démo : elle ne touche ni au GPS ni aux autorisations.
+    @ObservationIgnored private var gestionnaire: CLLocationManager?
+    @ObservationIgnored private let capteur = CMMotionActivityManager()
+    @ObservationIgnored private var session: Any?
+    @ObservationIgnored private var battement: Task<Void, Never>?
+    @ObservationIgnored private var gpsDepuis = Date.distantPast
+    @ObservationIgnored private var demandeToujours = false
+
+    private(set) var reglages = ReglagesTrajets()
+    private(set) var acces = Acces.aDemander
+    private(set) var mouvementRefuse = false
+    private(set) var gps = false
+    private(set) var enCours: Trajet?
+    private(set) var vitesse: Double?
+    /// Le plus récent en premier.
+    private(set) var trajets: [Trajet] = []
+    private(set) var lieux: [Lieu] = []
+    private(set) var supprime: Trajet?
+
+    init(_ magasin: Magasin, _ liaison: Liaison) {
+        (self.magasin, self.liaison) = (magasin, liaison)
+        var r = Detecteur.Reglages()
+        if let a = magasin.options.arret { (r.arretAPied, r.arret, r.arretEnVoiture, r.arretAllumee) = (a, a, a, a) }
+        enregistreur = Enregistreur(magasin.base, reglages: r)
+        super.init()
+        if magasin.demo {
+            reglages.actifs = magasin.options.demo != .vide
+            acces = .toujours
+            if reglages.actifs { inventer() }
+        } else {
+            reglages = magasin.base.lire("trajets") ?? ReglagesTrajets()
+            try? magasin.base.purgerTrajets(avant: reglages.conservation.limite)
+        }
+        relire()
+        enCours = enregistreur.enCours
+        liaison.surVoiture = { [weak self] in self?.envoyer(.boitier(allumee: $0)) }
+        liaison.surEnergie = { [weak self] in self?.enregistreur.energie($0) }
+        if reglages.actifs, !magasin.demo { demarrer() }
+    }
+
+    var actif: Bool { reglages.actifs }
+    /// Ce qui empêche un trajet de démarrer tout seul.
+    var bloque: Bool { actif && acces != .toujours }
+    var attendLeDepart: Bool { enregistreur.detecteur.attendLeDepart }
+    var erreur: String? { enregistreur.erreur }
+
+    /// Le carnet de la démo, et au besoin un trajet qui roule encore.
+    private func inventer() {
+        for j in DemoTrajets.creer(aConfirmer: magasin.options.trajet == .aConfirmer) { try? magasin.base.enregistrer(j.trajet, points: j.points, energies: j.energies) }
+        for l in DemoTrajets.lieux { try? magasin.base.enregistrer(l) }
+        guard magasin.options.trajet == .enCours, let j = DemoTrajets.creer().last(where: { !$0.energies.isEmpty }) else { return }
+        let p = j.points.prefix(j.points.count * 2 / 3), ecart = Date().timeIntervalSince(p.last!.date)
+        enregistreur.recevoir(.demarrer(.raccourci), p[0].date + ecart)
+        for var q in p {
+            q.date += ecart
+            enregistreur.recevoir(.position(q), q.date)
+        }
+        vitesse = p.last?.vitesse
+    }
+
+    private func relire() {
+        trajets = (try? magasin.base.trajets()) ?? []
+        lieux = (try? magasin.base.lieux()) ?? []
+    }
+
+    // MARK: Autorisations
+
+    /// Demandées ici, au moment où l'utilisateur active les trajets. L'une après l'autre : iOS n'en montre qu'une à la fois.
+    func activer() async {
+        reglages.actifs = true
+        try? magasin.base.ecrire("trajets", reglages)
+        guard !magasin.demo else { return }
+        demarrer()
+        guard let g = gestionnaire else { return }
+        if g.authorizationStatus == .notDetermined {
+            g.requestWhenInUseAuthorization()
+            while g.authorizationStatus == .notDetermined { try? await Task.sleep(for: .milliseconds(300)) }
+        }
+        if g.authorizationStatus == .authorizedWhenInUse {
+            g.requestAlwaysAuthorization()
+            await finDeQuestion()
+        }
+        if CMMotionActivityManager.isActivityAvailable(), CMMotionActivityManager.authorizationStatus() == .notDetermined {
+            _ = await lireActivites(depuis: Date().addingTimeInterval(-60))
+        }
+        actualiser()
+        demarrer()
+    }
+
+    /// Une question d'iOS rend l'app inactive : on attend qu'elle redevienne active.
+    private func finDeQuestion() async {
+        try? await Task.sleep(for: .seconds(1))
+        while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(300)) }
+    }
+
+    func desactiver() {
+        if enCours != nil { terminer() }
+        reglages.actifs = false
+        try? magasin.base.ecrire("trajets", reglages)
+        arreter()
+    }
+
+    func garder(_ c: ReglagesTrajets.Conservation) {
+        reglages.conservation = c
+        try? magasin.base.ecrire("trajets", reglages)
+        try? magasin.base.purgerTrajets(avant: c.limite)
+        supprime = nil
+        relire()
+    }
+
+    /// L'utilisateur a pu changer une autorisation dans les réglages d'iOS.
+    func actualiser() {
+        guard let g = gestionnaire else { return }
+        acces = switch g.authorizationStatus {
+        case .notDetermined: .aDemander
+        case .authorizedAlways: g.accuracyAuthorization == .fullAccuracy ? .toujours : .approximatif
+        case .authorizedWhenInUse: g.accuracyAuthorization == .fullAccuracy ? .enUtilisation : .approximatif
+        default: .refuse
+        }
+        mouvementRefuse = [.denied, .restricted].contains(CMMotionActivityManager.authorizationStatus())
+    }
+
+    // MARK: Réveils
+
+    private func demarrer() {
+        if gestionnaire == nil {
+            let g = CLLocationManager()
+            g.delegate = self
+            g.activityType = .automotiveNavigation
+            g.desiredAccuracy = kCLLocationAccuracyBest
+            g.pausesLocationUpdatesAutomatically = false
+            gestionnaire = g
+        }
+        actualiser()
+        guard acces == .toujours || acces == .enUtilisation else { return }
+        if #available(iOS 18, *), acces == .toujours, session == nil { session = CLServiceSession(authorization: .always) }
+        surveiller()
+        if enregistreur.detecteur.gpsUtile, !gps { reprendre() }
+    }
+
+    private func arreter() {
+        guard let g = gestionnaire else { return }
+        allumer(false)
+        g.stopMonitoringSignificantLocationChanges()
+        g.stopMonitoringVisits()
+        g.monitoredRegions.forEach(g.stopMonitoring)
+        session = nil
+        gestionnaire = nil
+    }
+
+    /// Entre deux trajets, iOS ne réveille l'app que si l'iPhone quitte la voiture garée, ou se déplace vraiment. Le GPS reste coupé.
+    private func surveiller() {
+        guard let g = gestionnaire, acces == .toujours else { return }
+        g.startMonitoringSignificantLocationChanges()
+        g.startMonitoringVisits()
+        let zones = enregistreur.detecteur.zones.map { CLCircularRegion(center: $0.coordonnees, radius: 120, identifier: "volta \($0.latitude) \($0.longitude)") }
+        let voulues = Set(zones.map(\.identifier))
+        for r in g.monitoredRegions where !voulues.contains(r.identifier) { g.stopMonitoring(for: r) }
+        let posees = Set(g.monitoredRegions.map(\.identifier))
+        for z in zones where !posees.contains(z.identifier) {
+            (z.notifyOnExit, z.notifyOnEntry) = (true, false)
+            g.startMonitoring(for: z)
+        }
+    }
+
+    /// À l'ouverture, une seule position suffit à voir si un trajet a commencé sans réveiller l'app.
+    func premierPlan(_ oui: Bool) {
+        guard oui else { sauver(); return }
+        guard actif, let g = gestionnaire else { return }
+        demarrer()
+        if !gps, acces == .toujours || acces == .enUtilisation { g.requestLocation() }
+    }
+
+    /// iOS a relancé l'app pendant un trajet : elle relit ce que l'iPhone a noté entre-temps, puis continue ou termine.
+    private func reprendre() {
+        brievement { [self] in
+            await rattraper(depuis: enregistreur.detecteur.dernierPoint?.date ?? Date().addingTimeInterval(-900))
+            envoyer(.battement)
+            if enregistreur.detecteur.gpsUtile { allumer(true) }
+        }
+    }
+
+    private func reveiller() {
+        guard actif, !gps else { return }
+        brievement { [self] in
+            await rattraper(depuis: Date().addingTimeInterval(-900))
+            envoyer(.reveil)
+        }
+    }
+
+    /// Le temps de décider, même si iOS voulait déjà suspendre l'app.
+    private func brievement(_ f: @escaping @MainActor () async -> Void) {
+        Task {
+            var fond = UIBackgroundTaskIdentifier.invalid
+            @MainActor func finir() {
+                if fond != .invalid { UIApplication.shared.endBackgroundTask(fond) }
+                fond = .invalid
+            }
+            fond = UIApplication.shared.beginBackgroundTask { finir() }
+            await f()
+            finir()
+        }
+    }
+
+    // MARK: Activité
+
+    private func rattraper(depuis d: Date) async {
+        for (a, date) in await lireActivites(depuis: d) { envoyer(.activite(a), date) }
+    }
+
+    /// iOS garde sept jours d'activité, même app fermée. C'est aussi cette lecture qui demande l'autorisation la première fois.
+    private func lireActivites(depuis d: Date) async -> [(Activite, Date)] {
+        guard CMMotionActivityManager.isActivityAvailable() else { return [] }
+        return await withCheckedContinuation { k in
+            capteur.queryActivityStarting(from: d, to: Date(), to: .main) { l, _ in
+                k.resume(returning: (l ?? []).compactMap { a in Self.traduire(a).map { ($0, a.startDate) } })
+            }
+        }
+    }
+
+    private nonisolated static func traduire(_ a: CMMotionActivity) -> Activite? {
+        guard a.confidence != .low else { return nil }
+        // À un feu, « en voiture » et « immobile » sont vrais en même temps : la voiture l'emporte.
+        return a.automotive ? .voiture : a.cycling ? .velo : a.running ? .course : a.walking ? .marche : a.stationary ? .immobile : .inconnue
+    }
+
+    // MARK: GPS
+
+    private func allumer(_ oui: Bool) {
+        guard gps != oui else { return }
+        gps = oui
+        vitesse = nil
+        liaison.suivre(oui)
+        battement?.cancel()
+        guard let g = gestionnaire else { return }
+        g.allowsBackgroundLocationUpdates = oui
+        guard oui else {
+            g.stopUpdatingLocation()
+            // Les prochains réveils se mesurent depuis ici.
+            if let p = g.location { try? magasin.base.ecrire("ancre", Position(p.coordinate)) }
+            capteur.stopActivityUpdates()
+            surveiller()
+            return
+        }
+        gpsDepuis = Date()
+        g.startUpdatingLocation()
+        if CMMotionActivityManager.isActivityAvailable() {
+            capteur.startActivityUpdates(to: .main) { [weak self] a in
+                guard let a, let t = Self.traduire(a) else { return }
+                MainActor.assumeIsolated { self?.envoyer(.activite(t), a.startDate) }
+            }
+        }
+        battement = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.battre()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
+    }
+
+    private func battre() {
+        envoyer(.carplay(AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }))
+        envoyer(.battement)
+    }
+
+    // MARK: Trajets
+
+    private func envoyer(_ e: Detecteur.Evenement, _ date: Date = Date()) {
+        guard actif else { return }
+        for o in enregistreur.recevoir(e, date) {
+            switch o {
+            case .gps(let oui): allumer(oui)
+            case .debut, .abandon: break
+            case .fin(let t):
+                withAnimation(.snappy) { trajets = ([t] + trajets).sorted { $0.debut > $1.debut } }
+                surveiller()
+            }
+        }
+        let t = enregistreur.enCours
+        if t?.id != enCours?.id { withAnimation(.snappy) { enCours = t } } else { enCours = t }
+    }
+
+    func demarrer(_ origine: Trajet.Origine) { envoyer(.demarrer(origine)) }
+    func terminer() { envoyer(.terminer) }
+    func sauver() { enregistreur.sauver() }
+
+    /// « C'était la e-208 ? »
+    func confirmer(_ t: Trajet, _ oui: Bool) {
+        guard oui else { supprimer(t); return }
+        var n = t
+        n.verdict = .confirme
+        modifier(n)
+        // La voiture est garée là où s'arrête le dernier trajet reconnu.
+        if trajets.first(where: { $0.verdict == .confirme })?.id == t.id { enregistreur.garer(t.arrivee); surveiller() }
+    }
+
+    func modifier(_ t: Trajet) {
+        try? magasin.base.enregistrer(t)
+        if let i = trajets.firstIndex(where: { $0.id == t.id }) { trajets[i] = t }
+    }
+
+    func supprimer(_ t: Trajet) {
+        oublierSuppression()
+        try? magasin.base.supprimerTrajet(t.id)
+        trajets.removeAll { $0.id == t.id }
+        supprime = t
+    }
+
+    func annulerSuppression() {
+        guard let t = supprime else { return }
+        supprime = nil
+        try? magasin.base.supprimerTrajet(t.id, false)
+        relire()
+    }
+
+    func oublierSuppression() {
+        guard let t = supprime else { return }
+        supprime = nil
+        try? magasin.base.effacerTrajet(t.id)
+    }
+
+    func toutEffacer() {
+        if enCours != nil { envoyer(.terminer) }
+        try? magasin.base.effacerTousLesTrajets()
+        enregistreur.oublier()
+        supprime = nil
+        relire()
+        surveiller()
+    }
+
+    func nom(_ p: Position?) -> String? { lieux.lieu(en: p)?.nom }
+}
+
+extension Position {
+    var coordonnees: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+    init(_ c: CLLocationCoordinate2D) { self.init(c.latitude, c.longitude) }
+}
+
+// Le gestionnaire appelle sur la file principale, où il est créé.
+extension Suivi: @preconcurrency CLLocationManagerDelegate {
+    func locationManagerDidChangeAuthorization(_ g: CLLocationManager) {
+        actualiser()
+        if actif, acces == .toujours || acces == .enUtilisation { demarrer() }
+    }
+
+    func locationManager(_ g: CLLocationManager, didUpdateLocations l: [CLLocation]) {
+        guard gps else {
+            // iOS rend aussitôt la dernière position connue quand la surveillance démarre : sans vrai déplacement, rien à vérifier.
+            guard let d = l.last else { return }
+            let p = Position(d.coordinate), ancre: Position? = magasin.base.lire("ancre")
+            let roule = d.speed > 4 && abs(d.timestamp.timeIntervalSinceNow) < 30
+            guard roule || ancre.map({ $0.distance(p) > 200 }) ?? true else { return }
+            try? magasin.base.ecrire("ancre", p)
+            if roule || ancre != nil { reveiller() }
+            return
+        }
+        // Une position gardée en mémoire par iOS daterait d'avant le départ.
+        for x in l where x.timestamp >= gpsDepuis.addingTimeInterval(-3) {
+            if x.speed >= 0 { vitesse = x.speed }
+            envoyer(.position(PointGPS(date: x.timestamp, position: Position(x.coordinate), vitesse: x.speed >= 0 ? x.speed : nil,
+                                       altitude: x.verticalAccuracy > 0 ? x.altitude : nil, precision: x.horizontalAccuracy)), x.timestamp)
+        }
+    }
+
+    func locationManager(_ g: CLLocationManager, didExitRegion r: CLRegion) { reveiller() }
+    func locationManager(_ g: CLLocationManager, didVisit v: CLVisit) { if v.departureDate != .distantFuture { reveiller() } }
+    /// Une erreur passagère n'arrête pas le trajet : le détecteur décide selon le silence.
+    func locationManager(_ g: CLLocationManager, didFailWithError e: Error) {}
+}

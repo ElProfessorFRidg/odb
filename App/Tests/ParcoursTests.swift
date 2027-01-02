@@ -1,7 +1,8 @@
+import CoreLocation
 import XCTest
 
 /// Le parcours entier sur un iPhone simulé, avec le faux boîtier et une vraie base sur disque.
-/// `outils/captures.sh tests` lance `test1`, installe une version plus récente par-dessus, puis lance `test2`.
+/// `outils/captures.sh tests` lance `test1` et `test4`, redémarre l'iPhone, installe une version plus récente par-dessus, puis lance `test2`.
 final class ParcoursTests: XCTestCase {
     // Les machines de GitHub sont parfois très lentes : ce délai n'est atteint que si quelque chose manque vraiment.
     private let attente = 55.0
@@ -13,9 +14,9 @@ final class ParcoursTests: XCTestCase {
         await photo("echec-\(name.split(separator: " ").last?.dropLast() ?? "")")
     }
 
-    @MainActor private func lancer(_ arguments: String...) -> XCUIApplication {
+    @MainActor private func lancer(base: String = "parcours", _ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(fr-FR)", "-AppleLocale", "fr_FR", "-base", "parcours"] + arguments
+        app.launchArguments = ["-AppleLanguages", "(fr-FR)", "-AppleLocale", "fr_FR", "-base", base] + arguments
         app.launch()
         return app
     }
@@ -110,6 +111,124 @@ final class ParcoursTests: XCTestCase {
         for _ in 0..<5 { app.swipeUp() }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '(999)'")).firstMatch.waitForExistence(timeout: attente), "La nouvelle version n'est pas installée")
         photo("parcours-8-mise-a-jour")
+
+        // Le trajet enregistré avant le redémarrage et la mise à jour.
+        let trajets = lancer(base: "trajets")
+        trajets.buttons["Historique"].tap()
+        XCTAssertTrue(ligneTrajet(trajets).waitForExistence(timeout: attente), "Le trajet a disparu")
+        XCTAssertEqual(trajets.descendants(matching: .any).matching(identifier: "trajet").count, 1)
+    }
+
+    // MARK: Trajets
+
+    /// Une route inventée, plein est, au milieu de l'océan.
+    private func placer(_ metres: Double, kmh: Double) {
+        let c = CLLocationCoordinate2D(latitude: 1, longitude: -30 + metres / 111_178)
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: c, altitude: 210, horizontalAccuracy: 5, verticalAccuracy: 5, course: 90, speed: kmh / 3.6, timestamp: Date()))
+    }
+
+    /// Avance à vitesse constante, une position par seconde. Rend la nouvelle distance depuis le départ.
+    private func rouler(_ depart: Double, kmh: Double, secondes: Int) -> Double {
+        let debut = Date()
+        var x = depart
+        while Date().timeIntervalSince(debut) < Double(secondes) {
+            Thread.sleep(forTimeInterval: 1)
+            x = depart + Date().timeIntervalSince(debut) * kmh / 3.6
+            placer(x, kmh: kmh)
+        }
+        return x
+    }
+
+    @MainActor private func ligneTrajet(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "trajet").firstMatch }
+
+    /// Le réglage est à droite de sa ligne : toucher le milieu ne le change pas.
+    @MainActor private func activerLesTrajets(_ app: XCUIApplication) {
+        app.buttons["Réglages"].tap()
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trajets'")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: attente))
+        page.tap()
+        let reglage = app.switches.firstMatch
+        XCTAssertTrue(reglage.waitForExistence(timeout: attente))
+        XCTAssertEqual(reglage.value as? String, "0", "Les trajets sont activés sans accord")
+        reglage.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    }
+
+    @MainActor private func repondre(_ mot: String) {
+        let b = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", mot)).firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: attente), "iOS ne propose pas « \(mot) »")
+        b.tap()
+        XCTAssertTrue(b.waitForNonExistence(timeout: attente))
+    }
+
+    /// Un trajet simulé, app en arrière-plan, fermée au milieu puis rouverte. Il ne dit rien du réveil par un vrai iPhone.
+    @MainActor func test4Trajet() throws {
+        placer(0, kmh: 0)
+        let app = lancer(base: "trajets", "-arret", "20")
+        activerLesTrajets(app)
+        repondre("active")
+        photo("trajet-1-toujours")
+        repondre("Toujours")
+        photo("trajet-2-active")
+        XCTAssertFalse(app.buttons["Autoriser"].waitForExistence(timeout: 3), "La position n'est pas autorisée")
+
+        XCUIDevice.shared.press(.home)
+        var x = rouler(0, kmh: 72, secondes: 55)
+        app.activate()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Accueil"].tap()
+        let enRoute = app.descendants(matching: .any)["enRoute"]
+        print("AUDIT trajet commencé en arrière-plan : \(enRoute.exists)")
+        x = rouler(x, kmh: 72, secondes: 13)
+        XCTAssertTrue(enRoute.exists, "Le trajet n'a pas commencé")
+        photo("trajet-3-en-route")
+
+        // iOS tue l'app en pleine route.
+        app.terminate()
+        x = rouler(x, kmh: 72, secondes: 5)
+        app.launch()
+        x = rouler(x, kmh: 72, secondes: 21)
+        XCTAssertTrue(enRoute.exists, "Le trajet n'a pas repris")
+
+        // Garé : des positions continuent d'arriver, à l'arrêt.
+        for i in 0..<40 where enRoute.exists { placer(x + Double(i % 2), kmh: 0); Thread.sleep(forTimeInterval: 1) }
+        XCTAssertFalse(enRoute.exists, "Le trajet ne s'arrête pas")
+        app.buttons["Historique"].tap()
+        XCTAssertTrue(ligneTrajet(app).waitForExistence(timeout: attente))
+        print("AUDIT \(Int(x)) m simulés, lu : \(ligneTrajet(app).label)")
+        photo("trajet-4-carnet")
+        // Rien ne prouve que c'était la voiture : l'app le demande.
+        app.buttons["Oui"].tap()
+        XCTAssertTrue(app.buttons["Oui"].waitForNonExistence(timeout: attente))
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "trajet").count, 1)
+
+        // Supprimé, puis repris.
+        ligneTrajet(app).swipeLeft()
+        app.buttons["Supprimer"].tap()
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: attente))
+        XCTAssertFalse(ligneTrajet(app).exists)
+        app.buttons["Annuler"].tap()
+        XCTAssertTrue(ligneTrajet(app).waitForExistence(timeout: attente))
+        photo("trajet-5-confirme")
+    }
+
+    /// Position refusée : l'app le dit, et le reste marche.
+    @MainActor func test5Refus() throws {
+        XCUIApplication().resetAuthorizationStatus(for: .location)
+        let app = lancer(base: "refus")
+        activerLesTrajets(app)
+        repondre("Ne pas autoriser")
+        XCTAssertTrue(app.staticTexts["Position refusée"].waitForExistence(timeout: attente))
+        photo("trajet-6-refus")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Accueil"].tap()
+        app.buttons["Saisir une tension"].tap()
+        let champ = app.textFields["tension"]
+        XCTAssertTrue(champ.waitForExistence(timeout: attente))
+        champ.tap()
+        champ.typeText("12,6")
+        app.buttons["Éteinte depuis 2 h"].tap()
+        app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(accueil12V(app, "12,6 volts").waitForExistence(timeout: attente))
     }
 
     /// Une visite filmée, pour juger les animations. Lancée seulement par `outils/captures.sh apercu`.
@@ -147,7 +266,7 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test3Accessibilite() throws {
         continueAfterFailure = true
         for theme in ["sombre", "clair"] {
-            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage"] {
+            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage", "trajets", "reglagesTrajets"] {
                 let app = lancer("-demo", "faible", "-ecran", ecran, "-apparence", theme)
                 XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: attente), "\(ecran) reste vide")
                 sleep(1)

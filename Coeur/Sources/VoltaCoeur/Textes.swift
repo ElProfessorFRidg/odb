@@ -76,6 +76,24 @@ public enum Textes {
         return t(m / 1440, "jours", "jour")
     }
 
+    // MARK: Trajets
+
+    /// « 850 m », « 12,4 km », « 143 km ».
+    public static func distance(_ m: Double) -> String {
+        m < 995 ? nombre((m / 10).rounded() * 10, max: 0) + "\u{00A0}m" : nombre(m / 1000, max: m < 99_950 ? 1 : 0) + "\u{00A0}km"
+    }
+
+    /// « 33 min », « 1 h 05 ».
+    public static func duree(_ t: TimeInterval) -> String {
+        let m = Int((t / 60).rounded())
+        return m < 60 ? "\(m)\u{00A0}min" : "\(m / 60)\u{00A0}h\u{00A0}" + String(format: "%02d", m % 60)
+    }
+
+    /// `v` en mètres par seconde.
+    public static func vitesse(_ v: Double) -> String { nombre(v * 3.6, max: 0) + "\u{00A0}km/h" }
+
+    public static func consommation(_ v: Double?) -> String { v.map { nombre($0, min: 1, max: 1) } ?? "–" }
+
     public static func tendance(_ t: Tendance) -> String {
         switch t {
         case .pasAssez: "Pas assez de données pour la tendance"

@@ -20,6 +20,12 @@ final class Liaison {
     private(set) var puissances: [Double] = []
     private(set) var journal = Journal()
 
+    /// Pour le carnet de trajets : la voiture est-elle allumée, et ce que dit la grosse batterie en roulant.
+    var surVoiture: (Bool) -> Void = { _ in }
+    var surEnergie: (PointEnergie) -> Void = { _ in }
+    /// Un trajet est en cours ou se vérifie : le boîtier est lu même en arrière-plan.
+    private var enSuivi = false
+
     var directOuvert = false { didSet { if directOuvert, !oldValue { lancer(manuel: true) } } }
     private var session: Task<Void, Never>?
     private var essai: Task<Void, Never>?
@@ -156,6 +162,13 @@ final class Liaison {
         }
     }
 
+    /// Sans boîtier, ou s'il ne répond pas, le trajet continue sans lui.
+    func suivre(_ oui: Bool) {
+        enSuivi = oui
+        guard oui, nom != nil, session == nil else { return }
+        if let vgate { vgate.attendreMaintenant() } else if magasin.options.scenario != nil { lancer(manuel: false) }
+    }
+
     private func radioChangee(_ r: Vgate.Radio) {
         switch r {
         case .eteinte: etat = .bluetoothCoupe
@@ -202,10 +215,10 @@ final class Liaison {
                 // Boîtier oublié ou changé pendant la connexion.
                 guard !Task.isCancelled else { return }
                 withAnimation(.snappy) { etat = vgate.estConnecte ? .endormi : .horsDePortee }
-                vgate.liberer(reprise: 15 * 60)
+                vgate.liberer(reprise: enSuivi ? 60 : 15 * 60)
             }
         } else {
-            let b = Simulateur(directOuvert ? .conduite : magasin.options.scenario ?? .normal, delai: .milliseconds(directOuvert ? 13 : 34))
+            let b = Simulateur(directOuvert || enSuivi ? .conduite : magasin.options.scenario ?? .normal, delai: .milliseconds(directOuvert ? 13 : 34))
             try? await b.connecter()
             await boucle(b)
             if !directOuvert { for c in await b.recues { journal.noter("→ \(c)") } }
@@ -226,7 +239,7 @@ final class Liaison {
                   let tension = r.mesures.first?.valeur else {
                 guard !Task.isCancelled else { return }
                 withAnimation(.snappy) { etat = vgate?.estConnecte == false ? .horsDePortee : .endormi }
-                vgate?.liberer(reprise: 15 * 60)
+                vgate?.liberer(reprise: enSuivi ? 60 : 15 * 60)
                 return
             }
             guard !Task.isCancelled else { return }
@@ -238,19 +251,22 @@ final class Liaison {
                 etat = partiel && r.mesures.count == 1 ? .voitureMuette : .connecte
             }
 
+            // Branchée, la 12 V monte aussi : ce n'est pas un départ.
+            let branchee = r.mesures.contains { $0.grandeur == .cableBranche && $0.valeur > 0 }
+            surVoiture(tension > magasin.seuils.enCharge && !branchee)
             // Voiture éteinte, le direct s'arrête : ses lectures garderaient la voiture éveillée.
-            if directOuvert, premierPlan, tension > magasin.seuils.enCharge {
+            if enDirect || enSuivi, tension > magasin.seuils.enCharge {
                 if await suivreEnDirect(b, lecteur) { continue }
                 direct = [:]
             }
             guard vgate != nil else { return }
-            switch Suite.apres(tension: tension, premierPlan: premierPlan, seuils: magasin.seuils) {
+            switch Suite.apres(tension: tension, premierPlan: premierPlan, trajet: enSuivi, seuils: magasin.seuils) {
             case .relireDans(let s):
                 let fin = Date().addingTimeInterval(s)
-                while Date() < fin, premierPlan, !directOuvert, !demande, vgate?.estConnecte == true { try? await Task.sleep(for: .seconds(1)) }
+                while Date() < fin, premierPlan, !directOuvert, !enSuivi, !demande, vgate?.estConnecte == true { try? await Task.sleep(for: .seconds(1)) }
                 guard !Task.isCancelled else { return }
                 if vgate?.estConnecte != true { etat = .horsDePortee; return }
-                if !premierPlan { vgate?.liberer(reprise: 15 * 60); return }
+                if !premierPlan { vgate?.liberer(reprise: enSuivi ? 60 : 15 * 60); return }
             case .deconnecter(let reprise):
                 if vgate?.estConnecte != true { etat = .horsDePortee }
                 vgate?.liberer(reprise: reprise)
@@ -259,13 +275,25 @@ final class Liaison {
         }
     }
 
-    /// Lit toutes les 2 secondes tant que l'écran est ouvert. Rend `true` quand un relevé complet est dû, une fois par minute.
+    private var enDirect: Bool { directOuvert && premierPlan }
+
+    /// Lit toutes les 2 secondes tant que l'écran est ouvert ou qu'un trajet est en cours. Rend `true` quand un relevé complet est dû :
+    /// une fois par minute à l'écran, toutes les dix minutes en trajet.
     private func suivreEnDirect(_ b: some Boitier, _ lecteur: Lecteur) async -> Bool {
-        let fin = Date().addingTimeInterval(60)
+        let fin = Date().addingTimeInterval(enDirect ? 60 : 600)
+        var lectures = 0
         do {
             try await lecteur.preparerDirect(b)
-            while directOuvert, premierPlan, !Task.isCancelled {
+            while enDirect || enSuivi, !Task.isCancelled {
                 let v = try await lecteur.lireDirect(b)
+                surEnergie(PointEnergie(date: Date(), v))
+                lectures += 1
+                // En trajet, le boîtier redonne la 12 V sans interroger la voiture : dès qu'elle s'éteint, les lectures cessent.
+                if enSuivi, lectures % 8 == 0 {
+                    let allumee = try await lecteur.tension(b).valeur > magasin.seuils.enCharge
+                    surVoiture(allumee)
+                    if !allumee { return false }
+                }
                 withAnimation(.smooth) {
                     direct = v
                     if let u = v[.tensionPack], let i = v[.courantPack] { puissances = puissances.suffix(59) + [u * i / 1000] }

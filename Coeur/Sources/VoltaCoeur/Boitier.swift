@@ -126,8 +126,9 @@ public enum Suite: Equatable, Sendable {
     case deconnecter(reprise: TimeInterval)
 
     /// Voiture éteinte ou app en arrière-plan : on rend la main. Un quart d'heure reste sous le trou permis pour établir
-    /// les 2 heures de repos, tant que le boîtier ne dort pas.
-    public static func apres(tension: Double, premierPlan: Bool, seuils: Seuils = Seuils()) -> Suite {
-        tension > seuils.enCharge && premierPlan ? .relireDans(60) : .deconnecter(reprise: 15 * 60)
+    /// les 2 heures de repos, tant que le boîtier ne dort pas. En trajet, on le retrouve dès la minute suivante :
+    /// un arrêt pour quelques courses ne doit pas priver la suite de ses kWh.
+    public static func apres(tension: Double, premierPlan: Bool, trajet: Bool = false, seuils: Seuils = Seuils()) -> Suite {
+        tension > seuils.enCharge && (premierPlan || trajet) ? .relireDans(60) : .deconnecter(reprise: trajet ? 60 : 15 * 60)
     }
 }

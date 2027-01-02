@@ -15,6 +15,7 @@ struct Volta208App: App {
                 .environment(appli)
                 .environment(appli.magasin)
                 .environment(appli.liaison)
+                .environment(appli.suivi)
                 .tint(Color(Palette.marque))
                 .preferredColorScheme(appli.options.theme ?? theme.schema)
         }
@@ -22,12 +23,14 @@ struct Volta208App: App {
     }
 }
 
-/// iOS peut relancer l'app en arrière-plan quand le boîtier répond : le gestionnaire Bluetooth doit exister dès le lancement.
+/// iOS peut relancer l'app en arrière-plan quand le boîtier répond ou que l'iPhone bouge : les gestionnaires Bluetooth et position doivent exister dès le lancement.
 final class Lancement: NSObject, UIApplicationDelegate {
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         _ = Appli.partagee
         return true
     }
+
+    func applicationWillTerminate(_: UIApplication) { Appli.partagee.vraiSuivi?.sauver() }
 }
 
 /// Les vraies données, et à côté une démo qui ne les touche jamais.
@@ -36,8 +39,9 @@ final class Appli {
     static let partagee = Appli(OptionsLancement())
 
     let options: OptionsLancement
-    private let vrai: (Magasin, Liaison)?
-    private var essai: (Magasin, Liaison)?
+    private typealias Jeu = (magasin: Magasin, liaison: Liaison, suivi: Suivi)
+    private let vrai: Jeu?
+    private var essai: Jeu?
 
     private init(_ o: OptionsLancement) {
         options = o
@@ -45,15 +49,18 @@ final class Appli {
         if o.demoImposee { essai = Self.creer(o, demo: true) }
     }
 
-    private static func creer(_ o: OptionsLancement, demo: Bool) -> (Magasin, Liaison) {
-        let m = Magasin(o, demo: demo)
-        return (m, Liaison(m))
+    private static func creer(_ o: OptionsLancement, demo: Bool) -> Jeu {
+        let m = Magasin(o, demo: demo), l = Liaison(m)
+        return (m, l, Suivi(m, l))
     }
 
     var demo: Bool { essai != nil }
-    private var actif: (Magasin, Liaison) { essai ?? vrai! }
-    var magasin: Magasin { actif.0 }
-    var liaison: Liaison { actif.1 }
+    private var actif: Jeu { essai ?? vrai! }
+    var magasin: Magasin { actif.magasin }
+    var liaison: Liaison { actif.liaison }
+    var suivi: Suivi { actif.suivi }
+    /// Même en démo, le vrai carnet continue.
+    var vraiSuivi: Suivi? { vrai?.suivi }
 
     func basculerDemo() {
         essai = demo ? nil : Self.creer(options, demo: true)
@@ -64,8 +71,9 @@ final class Appli {
     private var auPremierPlan = false
     func premierPlan(_ oui: Bool) {
         auPremierPlan = oui
-        vrai?.1.premierPlan(oui)
-        essai?.1.premierPlan(oui)
+        vrai?.liaison.premierPlan(oui)
+        essai?.liaison.premierPlan(oui)
+        vrai?.suivi.premierPlan(oui)
         horloge?.cancel()
         guard oui else { return }
         horloge = Task {
@@ -100,7 +108,9 @@ enum Theme: String, CaseIterable {
 struct OptionsLancement {
     enum Ecran: String {
         case accueil, detail12V, detailPack, direct, historique, historiquePack, saisie, alertes, reglages, seuils, diagnostic, etalonnage, rapport, remplacement, boitiers, importation
+        case trajets, reglagesTrajets
     }
+    enum EtatTrajet: String { case enCours, aConfirmer }
     var demo = Demo.bonne
     var demoImposee = false
     var ecran = Ecran.accueil
@@ -108,6 +118,9 @@ struct OptionsLancement {
     var theme: ColorScheme?
     var scenario: Simulateur.Scenario?
     var base = "volta"
+    var trajet: EtatTrajet?
+    /// Un arrêt plus court, pour qu'un trajet simulé finisse vite.
+    var arret: TimeInterval?
 
     init(_ arguments: [String] = ProcessInfo.processInfo.arguments) {
         func valeur(_ nom: String) -> String? {
@@ -120,10 +133,12 @@ struct OptionsLancement {
         theme = ["clair": .light, "sombre": .dark][valeur("apparence") ?? ""]
         scenario = valeur("scenario").flatMap(Simulateur.Scenario.init)
         base = valeur("base") ?? base
+        trajet = valeur("trajet").flatMap(EtatTrajet.init)
+        arret = valeur("arret").flatMap(TimeInterval.init)
     }
 }
 
-enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage }
+enum Destination: Hashable { case detail12V, detailPack, alertes, seuils, diagnostic, etalonnage, trajets }
 
 struct RacineVue: View {
     @Environment(Appli.self) private var appli
@@ -138,7 +153,7 @@ struct RacineVue: View {
     var body: some View {
         TabView(selection: $onglet) {
             Group {
-                NavigationStack(path: $chemin) { AccueilVue().navigationDestination(for: Destination.self, destination: page) }.tag(0)
+                NavigationStack(path: $chemin) { AccueilVue(onglet: $onglet).navigationDestination(for: Destination.self, destination: page) }.tag(0)
                 NavigationStack { HistoriqueVue() }.tag(1)
                 NavigationStack(path: $cheminReglages) { ReglagesVue().navigationDestination(for: Destination.self, destination: page) }.tag(2)
             }
@@ -151,8 +166,12 @@ struct RacineVue: View {
                 if barre {
                     LinearGradient(colors: [Color(Palette.fond).opacity(0), Color(Palette.fond)], startPoint: .top, endPoint: .bottom)
                         .frame(height: BarreOnglets.place + F.m).allowsHitTesting(false).transition(.opacity)
-                    BarreOnglets(onglet: $onglet).padding(.bottom, F.m)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    VStack(spacing: F.s) {
+                        Annulation()
+                        BarreOnglets(onglet: $onglet)
+                    }
+                    .padding(.bottom, F.m)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(.snappy(duration: 0.35), value: barre)
@@ -163,7 +182,8 @@ struct RacineVue: View {
             case .detail12V, .remplacement: chemin = [.detail12V]
             case .detailPack: chemin = [.detailPack]
             case .alertes: chemin = [.alertes]
-            case .historique, .historiquePack: onglet = 1
+            case .historique, .historiquePack, .trajets: onglet = 1
+            case .reglagesTrajets: (onglet, cheminReglages) = (2, [.trajets])
             case .reglages, .rapport, .importation: onglet = 2
             case .seuils: (onglet, cheminReglages) = (2, [.seuils])
             case .diagnostic: (onglet, cheminReglages) = (2, [.diagnostic])
@@ -185,6 +205,7 @@ struct RacineVue: View {
         case .seuils: SeuilsVue()
         case .diagnostic: DiagnosticVue()
         case .etalonnage: EtalonnageVue()
+        case .trajets: ReglagesTrajetsVue()
         }
     }
 }

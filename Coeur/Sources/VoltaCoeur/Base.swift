@@ -22,9 +22,26 @@ public final class Base: @unchecked Sendable {
         CREATE TABLE alertes (id TEXT PRIMARY KEY, date REAL NOT NULL, type TEXT NOT NULL, valeur REAL) WITHOUT ROWID;
         CREATE TABLE reglages (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL) WITHOUT ROWID;
         """,
+        // Le carnet de trajets. Les positions sont en dix-millionièmes de degré, l'heure en millisecondes, le reste en centimètres :
+        // des entiers prennent deux fois moins de place, et une heure de route fait 3 600 points.
+        """
+        CREATE TABLE trajets (
+            num INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, debut REAL NOT NULL, etat TEXT NOT NULL, fiche TEXT NOT NULL
+        );
+        CREATE INDEX trajets_debut ON trajets (debut);
+        CREATE TABLE points (
+            trajet INTEGER NOT NULL, t INTEGER NOT NULL, latitude INTEGER NOT NULL, longitude INTEGER NOT NULL,
+            vitesse INTEGER, altitude INTEGER, precision INTEGER NOT NULL, coupure INTEGER NOT NULL, PRIMARY KEY (trajet, t)
+        ) WITHOUT ROWID;
+        CREATE TABLE energies (
+            trajet INTEGER NOT NULL, t INTEGER NOT NULL, puissance REAL, charge REAL, energie REAL, temperature REAL, tension REAL,
+            PRIMARY KEY (trajet, t)
+        ) WITHOUT ROWID;
+        CREATE TABLE lieux (id TEXT PRIMARY KEY, fiche TEXT NOT NULL) WITHOUT ROWID;
+        """,
     ]
 
-    private let verrou = NSLock()
+    let verrou = NSLock()
     private var db: OpaquePointer?
 
     /// `chemin` absent : base en mémoire, pour la démo et les tests.
@@ -133,7 +150,7 @@ public final class Base: @unchecked Sendable {
 
     // MARK: SQLite
 
-    private enum Valeur {
+    enum Valeur {
         case texte(String), nombre(Double), vide
         var texte: String? { if case .texte(let t) = self { t } else { nil } }
         var nombre: Double? { if case .nombre(let n) = self { n } else { nil } }
@@ -145,12 +162,12 @@ public final class Base: @unchecked Sendable {
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw erreur("script") }
     }
 
-    private func transaction(_ f: () throws -> Void) throws {
+    func transaction(_ f: () throws -> Void) throws {
         try script("BEGIN IMMEDIATE")
         do { try f(); try script("COMMIT") } catch { try? script("ROLLBACK"); throw error }
     }
 
-    private func lignes(_ sql: String, _ valeurs: [Valeur] = []) throws -> [[Valeur]] {
+    func lignes(_ sql: String, _ valeurs: [Valeur] = []) throws -> [[Valeur]] {
         var s: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &s, nil) == SQLITE_OK else { throw erreur("requête") }
         defer { sqlite3_finalize(s) }

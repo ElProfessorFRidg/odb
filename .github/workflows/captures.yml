@@ -18,7 +18,7 @@ jobs:
   captures:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[captures]') || contains(github.event.head_commit.message, '[apercu]')
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 34
     strategy:
       fail-fast: false
       matrix:

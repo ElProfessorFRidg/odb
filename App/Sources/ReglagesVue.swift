@@ -6,6 +6,7 @@ struct ReglagesVue: View {
     @Environment(Appli.self) private var appli
     @Environment(Magasin.self) private var magasin
     @Environment(Liaison.self) private var liaison
+    @Environment(Suivi.self) private var suivi
     @Environment(\.openURL) private var ouvrir
     @AppStorage("theme") private var theme = Theme.sombre
     @State private var boitiers = false
@@ -32,6 +33,9 @@ struct ReglagesVue: View {
                             Trait()
                             Button(action: liaison.oublier) { Ligne(icone: "xmark.circle.fill", nom: "Oublier ce boîtier", couleur: Affichage12V.urgent.encre) { EmptyView() } }
                         }
+                    }
+                    Bloc {
+                        NavigationLink(value: Destination.trajets) { Ligne("location.fill", "Trajets", suivi.bloque ? "À autoriser" : suivi.actif ? "Activés" : "") }
                     }
                     Grille(colonnes: 4) {
                         action("doc.richtext.fill", "Rapport", "Rapport PDF") { rapport = RapportPDF(magasin) }
