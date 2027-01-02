@@ -78,6 +78,8 @@ public final class FauxLien: LienBoitier {
     public var aPortee = true
     /// Relié, il ne répond à rien.
     public var muet = false
+    /// Une commande que ce boîtier ne connaît pas.
+    public var refuse: String?
     /// En secondes.
     public var delaiConnexion = 0.8
     /// Perdu après ce nombre de commandes, une seule fois.
@@ -199,7 +201,7 @@ public final class FauxLien: LienBoitier {
             if muet { try await pause(3); throw ErreurELM.delaiDepasse }
             // Une autre voiture a pu être branchée entre deux commandes.
             try await voiture.connecter()
-            let r = try await faire(voiture)
+            let reponse = try await faire(voiture), r = texte == refuse ? "?" : reponse
             guard estConnecte else { throw ErreurELM.deconnecte }
             noter("← \(r)")
             return r

@@ -74,12 +74,16 @@ struct RelevesVue: View {
     }
 
     private func bouton(_ m: ReleveComplet.Moment, fait: Bool) -> some View {
-        let encours = liaison.copie?.moment == m
+        let encours = liaison.copie?.moment == m, part = liaison.copie?.part ?? 0
         return Button { liaison.copier(m) } label: {
             VStack(spacing: F.xs) {
                 Image(systemName: m.icone).font(.title2.weight(.semibold)).symbolEffect(.pulse, isActive: encours)
-                    .foregroundStyle(Color(Palette.marque)).frame(height: F.l)
-                Text(m.nom).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.texte)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                    .foregroundStyle(Color(Palette.marque)).frame(minHeight: F.l)
+                if encours {
+                    Text("\(Int(part * 100))\u{00A0}%").font(.large(.footnote)).foregroundStyle(Color(Palette.texte)).contentTransition(.numericText()).animation(.snappy, value: part)
+                } else {
+                    Text(m.nom).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.texte)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: F.xxl)
             .carte(F.xs, rayon: F.m)
@@ -88,15 +92,32 @@ struct RelevesVue: View {
             }
             .overlay {
                 if encours {
-                    RoundedRectangle(cornerRadius: F.m, style: .continuous).inset(by: 1.5).trim(from: 0, to: max(0.03, liaison.copie?.part ?? 0))
-                        .stroke(Color(Palette.marqueVive), style: StrokeStyle(lineWidth: 3, lineCap: .round)).animation(.linear(duration: 0.3), value: liaison.copie?.part)
+                    Tour(part: max(0.03, part)).stroke(Color(Palette.marqueVive), style: StrokeStyle(lineWidth: 3, lineCap: .round)).animation(.linear(duration: 0.3), value: part)
                 }
             }
         }
         .buttonStyle(Pression())
+        .opacity(liaison.copie == nil || encours ? 1 : 0.55)
         .accessibilityLabel("Relever, \(m.nom)")
-        .accessibilityValue(encours ? "\(Int((liaison.copie?.part ?? 0) * 100)) %" : fait ? "Déjà fait" : "")
+        .accessibilityValue(encours ? "\(Int(part * 100)) %" : fait ? "Déjà fait" : "")
         .accessibilityIdentifier("moment \(m.rawValue)")
+    }
+}
+
+/// Le tour d'une case, dans le sens d'une montre, depuis le milieu du haut.
+private struct Tour: Shape {
+    var part: Double
+    var animatableData: Double { get { part } set { part = newValue } }
+
+    func path(in r: CGRect) -> Path {
+        let c = r.insetBy(dx: 1.5, dy: 1.5), haut = CGPoint(x: c.midX, y: c.minY)
+        let coins = [CGPoint(x: c.maxX, y: c.minY), CGPoint(x: c.maxX, y: c.maxY), CGPoint(x: c.minX, y: c.maxY), CGPoint(x: c.minX, y: c.minY)]
+        return Path { p in
+            p.move(to: haut)
+            for (i, coin) in coins.enumerated() { p.addArc(tangent1End: coin, tangent2End: i < 3 ? coins[i + 1] : haut, radius: F.m - 1.5) }
+            p.addLine(to: haut)
+        }
+        .trimmedPath(from: 0, to: part)
     }
 }
 

@@ -81,6 +81,8 @@ Voiture arrêtée, contact mis : Réglages, **Relevé complet**.
 
 ## Labo
 
+Pour le relier, une seule fois : dans Coolify, ouvre le service du labo, copie sa clé `SERVICE_PASSWORD_64_APP`, puis ouvre sur l'iPhone `https://ADRESSE-DU-LABO/#LA-CLÉ`. Sans labo relié, **Lancer** marche aussi, et le résultat s'exporte en fichier.
+
 Voiture à l'arrêt, contact mis : Réglages, **Labo**, **Lancer**. L'app écoute tout ce que la voiture diffuse, lit les codes permis, puis demande une action (frein, feux, volant…) et recommence. Compte 12 minutes. Touche **Passer** pour sauter une étape.
 
 À la fin, **Envoyer** dépose le résultat sur ton serveur. Rien ne part avant. Sans réseau, le résultat attend sur l'iPhone.
@@ -93,6 +95,9 @@ Voiture à l'arrêt, contact mis : Réglages, **Labo**, **Lancer**. L'app écout
 | Approche-toi, ou rebranche le boîtier | L'iPhone ne le voit pas. Il dort peut-être : débranche-le, rebranche-le, touche Réessayer. |
 | Mets le contact | La voiture ne répond pas quand elle dort. Mets READY, puis Réessayer. |
 | Cette voiture ne diffuse rien ici | L'écoute seule n'y marche pas. Essaie **Sans l'ABS**, garée. |
+| Ce boîtier refuse l'écoute seule | Il ne sait pas se taire. Choisis **Sans l'ABS**, garée. |
+| À l'arrêt seulement | Au-dessus de 3 km/h, l'app refuse les relevés complets et le labo. |
+| Trajets non enregistrés | L'iPhone est sans doute plein. Libère de la place : le trajet en cours reprend seul. |
 | Bluetooth refusé | Touche Autoriser, active Bluetooth pour Volta 208. |
 | Position refusée | Touche Autoriser, puis Position, Toujours. |
 | Début manqué | iOS a réveillé l'app trop tard. Le trajet commence au premier point sûr. |

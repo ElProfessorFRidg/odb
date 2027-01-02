@@ -76,6 +76,7 @@ struct DirectTests {
         let d = await s.recues.filter { $0.hasPrefix("22") }, roues = ["22D402", "22D403", "22D400", "22D401"]
         // D402 et D403 existent aussi dans la commande : seule la suite des quatre compte.
         let suites = d.indices.filter { Array(d[$0...].prefix(4)) == roues }
+        #expect(suites.count == d.count { $0 == "22D400" }, "Une roue a été lue sans les autres")
         #expect(suites.count >= 8)
     }
 

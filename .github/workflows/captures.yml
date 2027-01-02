@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partie: ${{ fromJSON(contains(github.event.head_commit.message, '[apercu]') && '["apercu"]' || contains(github.event.head_commit.message, '[trajets]') && '["trajets"]' || '["captures", "tests"]') }}
+        partie: ${{ fromJSON(contains(github.event.head_commit.message, '[apercu]') && '["apercu"]' || contains(github.event.head_commit.message, '[trajets]') && '["trajets"]' || '["captures", "tests", "boitier", "acces"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:

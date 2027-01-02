@@ -56,7 +56,7 @@ struct LigneTrajet: View {
                 if titre != nil { Text(trajet.horaires).lineLimit(1).minimumScaleFactor(0.8) }
                 if !seul {
                     HStack(spacing: F.xs) {
-                        Text(Textes.duree(trajet.duree))
+                        Text(Textes.duree(trajet.dureeAffichee))
                         if let c = trajet.bilan.consommation { Text("\(Textes.consommation(c)) kWh/100 km") }
                         if trajet.debutManque || trajet.finManquee { Text(trajet.debutManque ? "début manqué" : "fin manquée").foregroundStyle(Color(Affichage12V.surveiller.encre)) }
                     }
@@ -67,7 +67,7 @@ struct LigneTrajet: View {
             if !taille.isAccessibilitySize { Spacer(minLength: 0) }
             VStack(alignment: taille.isAccessibilitySize ? .leading : .trailing, spacing: F.xxs) {
                 Valeur(texte: Textes.distance(trajet.bilan.distance), police: .large(.headline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))
-                if seul { Text(Textes.duree(trajet.duree)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) } else if trajet.usage == .pro { Text("Pro").font(.caption.weight(.bold)).foregroundStyle(Color(Palette.marque)) }
+                if seul { Text(Textes.duree(trajet.dureeAffichee)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) } else if trajet.usage == .pro { Text("Pro").font(.caption.weight(.bold)).foregroundStyle(Color(Palette.marque)) }
             }
             .layoutPriority(1)
             if seul, !taille.isAccessibilitySize { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true) }
@@ -119,8 +119,8 @@ struct CarteEnRoute: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
                     Valeur(texte: Textes.distance(trajet.bilan.distance), police: .large(.headline), unite: .large(.caption))
-                    TimelineView(.periodic(from: trajet.debut, by: 60)) { t in
-                        Text(Textes.duree(max(0, t.date.timeIntervalSince(trajet.debut)))).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
+                    TimelineView(.everyMinute) { t in
+                        Text(Textes.duree(trajet.dureeAffichee(a: t.date))).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
                     }
                 }
                 .layoutPriority(1)
@@ -183,6 +183,7 @@ struct CarnetVue: View {
         List {
             Group {
                 if suivi.bloque { AccesPosition() }
+                if suivi.erreur != nil { Raison(texte: "Trajets non enregistrés : iPhone plein ?", icone: "externaldrive.badge.xmark") }
                 if let t = suivi.enCours { CarteEnRoute(trajet: t) }
                 if suivi.trajets.isEmpty, suivi.enCours == nil {
                     Vide(icone: "point.topleft.down.to.point.bottomright.curvepath.fill", texte: "Aucun trajet")

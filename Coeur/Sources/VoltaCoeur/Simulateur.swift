@@ -9,7 +9,7 @@ public actor Simulateur: Boitier {
     }
 
     public nonisolated let source = Source.demo
-    let scenario: Scenario
+    public private(set) var scenario: Scenario
     let delai: Duration
     private var connecte = false
     private var calculateur: Profil.Calculateur?
@@ -32,6 +32,8 @@ public actor Simulateur: Boitier {
         }
     }
     public func changer(_ m: Moment) { moment = m }
+    /// La voiture, à l'arrêt jusque-là, se met à rouler.
+    public func partir() { scenario = .conduite }
 
     public init(_ scenario: Scenario = .normal, delai: Duration = .zero) {
         self.scenario = scenario

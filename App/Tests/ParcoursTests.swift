@@ -328,7 +328,10 @@ final class ParcoursTests: XCTestCase {
 
     /// Le tableau de bord vit, et le relevé complet montre ce qui change quand on freine.
     @MainActor func test7TableauDeBord() throws {
-        let app = lancer("-demo", "bonne", "-ecran", "direct", "-apparence", "sombre")
+        let app = lancer("-demo", "bonne", "-apparence", "sombre")
+        let ouvrir = app.buttons["En direct"].firstMatch
+        XCTAssertTrue(ouvrir.waitForExistence(timeout: attente))
+        ouvrir.tap()
         let compteur = app.descendants(matching: .any)["compteur"].firstMatch
         XCTAssertTrue(compteur.waitForExistence(timeout: attente))
         XCTAssertTrue(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "value CONTAINS 'kilowatts' AND value CONTAINS 'Marche avant'"), evaluatedWith: compteur)], timeout: attente) == .completed,
@@ -520,7 +523,7 @@ final class ParcoursTests: XCTestCase {
         await demander(refus.join(' ') + ' ' + acces + ' ' + r[0].valeur);
         inconnu();
         """
-        let essai = lancer("-demo", "bonne", "-ecran", "labo", "-script", script)
+        let essai = lancer("-demo", "bonne", "-ecran", "labo", "-script", script.replacing("\n", with: " "))
         XCTAssertTrue(essai.buttons["Lancer"].waitForExistence(timeout: attente))
         essai.buttons["Lancer"].tap()
         let lu = essai.staticTexts["laboTitre"]
@@ -529,6 +532,18 @@ final class ParcoursTests: XCTestCase {
         // Une faute dans le script se voit, et ce qui a été lu reste.
         XCTAssertTrue(essai.staticTexts.matching(NSPredicate(format: "label CONTAINS 'inconnu'")).firstMatch.waitForExistence(timeout: attente))
         XCTAssertTrue(essai.buttons["Envoyer"].exists)
+        essai.terminate()
+
+        // Un script qui ne rend jamais la main s'arrête quand même, et le suivant démarre.
+        let boucle = lancer("-demo", "bonne", "-ecran", "labo", "-script", "afficher('Sans fin'); await attendre(0.2); while (true) {}")
+        for _ in 0..<2 {
+            XCTAssertTrue(boucle.buttons["Lancer"].waitForExistence(timeout: attente))
+            boucle.buttons["Lancer"].tap()
+            XCTAssertTrue(boucle.staticTexts["Sans fin"].waitForExistence(timeout: attente))
+            sleep(2)
+            boucle.buttons["Arrêter"].tap()
+        }
+        XCTAssertTrue(boucle.buttons["Lancer"].waitForExistence(timeout: attente))
     }
 
     /// Une visite filmée, pour juger les animations. Lancée seulement par `outils/captures.sh apercu`.

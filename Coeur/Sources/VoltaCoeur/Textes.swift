@@ -87,6 +87,17 @@ public enum Textes {
     }
 
     /// « 33 min », « 1 h 05 ».
+    /// Le nombre et son unité : « 93,1 % », « 18,2 kWh/100 km », « – km/h ». « À surveiller » et « 1 h 05 » restent entiers.
+    public static func couper(_ t: String) -> (nombre: String, unite: String) {
+        func espace(_ c: Character) -> Bool { c == " " || c == "\u{00A0}" }
+        for i in t.indices where espace(t[i]) {
+            let avant = t[..<i], apres = t[t.index(after: i)...]
+            guard avant == "–" || avant.contains(where: { "0"..."9" ~= $0 }) else { continue }
+            if apres.split(whereSeparator: espace).allSatisfy({ !"0123456789+−-".contains($0.first!) }) { return (String(avant), String(apres)) }
+        }
+        return (t, "")
+    }
+
     public static func duree(_ t: TimeInterval) -> String {
         let m = Int((t / 60).rounded())
         return m < 60 ? "\(m)\u{00A0}min" : "\(m / 60)\u{00A0}h\u{00A0}" + String(format: "%02d", m % 60)

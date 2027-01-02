@@ -95,7 +95,7 @@ final class Suivi: NSObject {
         liaison.surVoiture = { [weak self] in self?.envoyer(.boitier(allumee: $0)) }
         liaison.surEnergie = { [weak self] in
             self?.enregistreur.energie($0)
-            self?.derniereLecture = $0
+            if !$0.eteinte { self?.derniereLecture = $0 }
         }
         liaison.surReleve = { [weak self] in self?.publier() }
         if reglages.actifs, !magasin.demo { demarrer() }
@@ -126,7 +126,8 @@ final class Suivi: NSObject {
     /// Ce qui empêche un trajet de démarrer tout seul.
     var bloque: Bool { actif && acces != .toujours }
     var attendLeDepart: Bool { enregistreur.detecteur.attendLeDepart }
-    var erreur: String? { enregistreur.erreur }
+    /// La base n'a pas pu écrire, le plus souvent parce que l'iPhone est plein.
+    private(set) var erreur: String?
 
     /// Le carnet de la démo, et au besoin un trajet qui roule encore.
     private func inventer() {
@@ -368,6 +369,7 @@ final class Suivi: NSObject {
                 surveiller()
             }
         }
+        if erreur != enregistreur.erreur { withAnimation(.snappy) { erreur = enregistreur.erreur } }
         let t = enregistreur.enCours
         if t?.id != enCours?.id {
             withAnimation(.snappy) { enCours = t }

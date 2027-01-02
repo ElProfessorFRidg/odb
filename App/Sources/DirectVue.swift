@@ -102,7 +102,7 @@ struct DirectVue: View {
                     VStack(spacing: F.s) {
                         if consigne { Consigne { boitier = true } }
                         Compteur(tableau: t, etat: liaison.etat).carte(F.s)
-                        if liaison.silence { Raison(texte: "Cette voiture ne diffuse rien ici", icone: "ear.trianglebadge.exclamationmark") }
+                        if let s = liaison.silence { Raison(texte: s == .voiture ? "Cette voiture ne diffuse rien ici" : "Ce boîtier refuse l’écoute seule", icone: "ear.trianglebadge.exclamationmark") }
                         if liaison.lecture.donne.contains(.accelerateur) { Pedales(accelerateur: t.lue(.accelerateur, age: 5), freine: t.lue(.frein, age: 5).map { $0 > 0 }) }
                         CarteCourbe(choix: choix, tableau: t)
                         Grille {
@@ -130,10 +130,9 @@ struct DirectVue: View {
                 }
             }
         }
-        .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
-            liaison.directOuvert = true
-        }
+        .onAppear { liaison.directOuvert = true }
+        // En attendant le contact, l'iPhone se verrouille comme d'habitude, et le boîtier est rendu.
+        .onChange(of: liaison.blocage == .contact, initial: true) { _, attend in UIApplication.shared.isIdleTimerDisabled = !attend }
         .sheet(isPresented: $boitier) { BoitierVue() }
         .onDisappear { liaison.directOuvert = false; UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -335,14 +334,17 @@ private struct CarteCourbe: View {
     let choix: Serie
     let tableau: TableauDeBord
     @Environment(\.accessibilityReduceMotion) private var calme
+    @Environment(\.dynamicTypeSize) private var taille
 
     var body: some View {
         let points = choix.points(tableau)
+        let nom = Label(choix.nom, systemImage: choix.icone).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1)
         VStack(alignment: .leading, spacing: F.xs) {
+            if taille.isAccessibilitySize { nom }
             HStack(alignment: .firstTextBaseline) {
                 Valeur(texte: choix.texte(tableau), police: .large(.title), unite: .large(.subheadline))
                 Spacer(minLength: F.xs)
-                Label(choix.nom, systemImage: choix.icone).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1)
+                if !taille.isAccessibilitySize { nom }
             }
             TimelineView(.animation(minimumInterval: calme ? 1 : 1 / 30)) { t in
                 Canvas { c, taille in dessiner(c, taille, points, t.date) }
@@ -397,9 +399,9 @@ private struct TuileVive: View {
             VStack(alignment: .leading, spacing: F.xs) {
                 HStack(spacing: F.xxs) {
                     Image(systemName: quoi.icone).font(.footnote.weight(.semibold)).foregroundStyle(Color(Palette.marque))
-                    Text(quoi.nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(quoi.nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7).ligne(.footnote)
                 }
-                Valeur(texte: quoi.texte(tableau)).foregroundStyle(Color(Palette.texte))
+                Valeur(texte: quoi.texte(tableau)).foregroundStyle(Color(Palette.texte)).ligne(.large(.title3))
                 jauge.frame(height: F.xxs)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -37,7 +37,7 @@ public struct Total: Identifiable, Hashable, Sendable {
     public mutating func ajouter(_ t: Trajet) {
         nombre += 1
         distance += t.bilan.distance
-        duree += t.duree
+        duree += t.dureeAffichee
         freinages += t.bilan.freinages ?? 0
         if t.usage == .pro { distancePro += t.bilan.distance }
         if let e = t.bilan.energie, e.part != nil { (utilisee, recuperee) = (utilisee + e.utilisee, recuperee + e.recuperee) }

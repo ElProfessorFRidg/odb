@@ -26,7 +26,7 @@ struct Detail12VVue: View {
                     tendance
                 }
                 Bloc {
-                    Ligne(icone: "minus.plus.batteryblock.fill", nom: "Type") {
+                    Ligne(icone: "minus.plus.batteryblock.fill", nom: "Type", dessous: true) {
                         Picker("Type", selection: $magasin.carnet.type) {
                             Text("Inconnu").tag(Carnet.TypeBatterie.inconnu)
                             Text("Plomb").tag(Carnet.TypeBatterie.plomb)
@@ -36,7 +36,7 @@ struct Detail12VVue: View {
                     }
                     Trait()
                     Button { remplacement = true } label: {
-                        Ligne(icone: "calendar", nom: "Posée le") {
+                        Ligne(icone: "calendar", nom: "Posée le", dessous: true) {
                             Text(magasin.carnet.pose?.formatted(date: .abbreviated, time: .omitted) ?? "Ajouter").foregroundStyle(Color(Palette.marque))
                         }
                     }.buttonStyle(.plain)

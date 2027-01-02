@@ -25,6 +25,48 @@ struct CarnetTrajetsTests {
 
     private func nom(_ p: Position?) -> String? { nil }
 
+    // MARK: Énergie et arrêts
+
+    /// Deux minutes et demie de courses, contact coupé : le reste du trajet a été lu, sa consommation reste vraie.
+    @Test func unArretNonLuNEffacePasLEnergie() throws {
+        let plein = route(metres: 12_000, pause: 150), debut = plein.trajet.debut
+        let arret = plein.points.filter { $0.vitesse == 0 }.dropFirst().dropLast().map(\.date)
+        let lues = plein.energies.filter { !(arret[0]...arret.last!).contains($0.date) }
+        let b = BilanTrajet(plein.points, energies: lues), e = try #require(b.energie)
+        #expect(e.complete && e.couverture < 1 && b.consommation != nil && e.part != nil, "\(e.couverture)")
+        // Un quart d'heure non lu : le chauffage a pu tourner. Sauf si le boîtier a vu la voiture éteinte.
+        let long = route(metres: 12_000, pause: 900), pause = long.points.filter { $0.vitesse == 0 }.dropFirst().dropLast().map(\.date)
+        let trouees = long.energies.filter { !(pause[0]...pause.last!).contains($0.date) }
+        #expect(BilanTrajet(long.points, energies: trouees).consommation == nil)
+        let eteinte = PointEnergie(date: pause[20], tension: 12.6)
+        #expect(eteinte.eteinte && BilanTrajet(long.points, energies: trouees + [eteinte]).consommation != nil)
+        // La même absence en roulant manque vraiment.
+        let route = plein.energies.filter { !(debut + 20...debut + 170).contains($0.date) }
+        #expect(BilanTrajet(plein.points, energies: route).consommation == nil)
+    }
+
+    /// Réunis, deux trajets lus en entier gardent leur énergie : rien n'a été dépensé entre les deux.
+    @Test func fusionnerGardeLEnergie() throws {
+        let a = route(), b = route(T0 + 3600, depart: a.points.last!.position), f = a.fusionner(b).trajet.bilan
+        let e = try #require(f.energie), x = a.trajet.bilan.energie!, y = b.trajet.bilan.energie!
+        #expect(e.complete && abs(e.utilisee - x.utilisee - y.utilisee) < 1e-6)
+        #expect(abs((f.consommation ?? 0) - (a.trajet.bilan.consommation ?? 1)) < 0.2)
+        // Repartie d'ailleurs, la voiture a roulé sans être lue.
+        let loin = route(T0 + 3600, depart: Position(1, -29))
+        #expect(a.fusionner(loin).trajet.bilan.consommation == nil)
+    }
+
+    /// Les heures affichées, la durée et les totaux disent la même chose.
+    @Test func dureesEtHeuresSAccordent() {
+        var a = Trajet(debut: T0 + 50, fin: T0 + 50 + 13 * 60 + 20), b = Trajet(debut: T0 + 3605, fin: T0 + 3600 + 13 * 60 + 40)
+        (a.verdict, b.verdict) = (.confirme, .confirme)
+        #expect(a.dureeAffichee == 14 * 60 && b.dureeAffichee == 13 * 60)
+        var t = Total(debut: T0)
+        [a, b].forEach { t.ajouter($0) }
+        #expect(t.duree == a.dureeAffichee + b.dureeAffichee)
+        #expect(Trajet(debut: T0, fin: T0 + 20).dureeAffichee == 60)
+    }
+
     // MARK: Totaux
 
     @Test func totauxParSemaineMoisAnnee() {
@@ -173,7 +215,9 @@ struct CarnetTrajetsTests {
         let noms: (Position?) -> String? = { _ in "=Maison; bleue" }
         let l = ExportTrajets.csv([b, a], masquer: false, calendrier: utc, nom: noms).components(separatedBy: "\r\n")
         #expect(l.count == 4 && l[0].hasPrefix("\u{FEFF}date;debut;fin;depart"))
-        #expect(l[1].contains("\"'=Maison; bleue\"") && l[1].contains(";pro;6,0;7;") && l[1].hasSuffix(";début manqué"))
+        // De 12:00 à 12:06 : six minutes, même si la route en a pris 6 et 42 secondes.
+        #expect(l[1].contains(";12:00;12:06;"))
+        #expect(l[1].contains("\"'=Maison; bleue\"") && l[1].contains(";pro;6,0;6;") && l[1].hasSuffix(";début manqué"))
         #expect(l[2].contains(";perso;6,0;"))
         let masque = ExportTrajets.csv([a, b], masquer: true, calendrier: utc, nom: noms)
         #expect(!masque.contains("Maison") && masque.contains(";;;pro;"))

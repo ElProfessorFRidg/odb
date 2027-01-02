@@ -48,7 +48,8 @@ public enum Affichage12V: CaseIterable, Sendable {
         case .faible: "Faible"
         case .urgent: "Urgent"
         case .inconnu: "Inconnu"
-        case .enCharge: "En charge"
+        // « En charge » se lirait comme la grosse batterie.
+        case .enCharge: "Alimentée"
         }
     }
 

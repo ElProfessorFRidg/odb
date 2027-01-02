@@ -8,8 +8,23 @@ public protocol DepotLiaison: AnyObject {
     var seuils: Seuils { get }
     /// La dernière mesure de la 12 V.
     var tension: Mesure? { get }
+    /// Ce que l'étalonnage ajoute aux tensions du boîtier, en volts.
+    var decalage: Double { get }
     /// `fini` est faux tant que le reste du relevé arrive.
     func ajouter(_ m: [Mesure], fini: Bool)
+}
+
+extension DepotLiaison { public var decalage: Double { 0 } }
+
+/// Le boîtier, tant que rien ne s'y oppose. La condition est revue avant chaque commande : un autre mode de lecture, ou une voiture qui démarre, arrête tout de suite ce qui est en cours.
+private struct Garde: Boitier {
+    let lien: any LienBoitier
+    let verifier: @MainActor @Sendable () throws -> Void
+    var source: Source { lien.source }
+    func connecter() async throws { try await lien.connecter() }
+    @MainActor func envoyer(_ c: CommandeELM) async throws -> String { try verifier(); return try await lien.envoyer(c) }
+    @MainActor func ecouter(_ t: Trame?, delai: TimeInterval) async throws -> String { try verifier(); return try await lien.ecouter(t, delai: delai) }
+    func deconnecter() async { await lien.deconnecter() }
 }
 
 /// Le lien avec le boîtier : recherche, relevés, direct. Décide quand lire et quand rendre la main.
@@ -30,8 +45,9 @@ public final class Liaison {
     public private(set) var journal = Journal()
     /// Comment lire la voiture. Absent tant que le choix n'a pas été fait : rien ne lui est demandé.
     public private(set) var choixLecture: ModeLecture?
-    /// En écoute seule, rien n'est passé sur la prise.
-    public private(set) var silence = false
+    /// Pourquoi l'écoute seule ne donne rien.
+    public private(set) var silence: Silence?
+    public enum Silence: Sendable, Equatable { case voiture, boitier }
     public let demo: Bool
 
     /// Le relevé complet en cours, et ceux qui sont gardés.
@@ -77,6 +93,8 @@ public final class Liaison {
     @ObservationIgnored private var demande = false
     /// Cette demande a déjà été reprise après une coupure. Une fois suffit.
     @ObservationIgnored private var redemande = false
+    /// Le mode de lecture a changé : la suite se lit avec le nouveau, sans attendre.
+    @ObservationIgnored private var relire = false
 
     public var directOuvert = false {
         didSet {
@@ -157,8 +175,12 @@ public final class Liaison {
         if lecture == .ecoute, !ecoutePermise { return .ecouteSeule }
         return roule ? .mouvement : nil
     }
-    /// Au-dessus de 3 km/h : à l'arrêt, le GPS tremble un peu.
-    private var roule: Bool { tableau.vitesse()?.valeur ?? 0 > 3 }
+    /// Au-dessus de 3 km/h : à l'arrêt, le GPS tremble un peu. Sans GPS ni tableau de bord, la vitesse du dernier relevé vaut jusqu'au suivant.
+    private var roule: Bool {
+        let gps = tableau.vitesseGPS.flatMap { -$0.date.timeIntervalSinceNow <= 5 ? $0.valeur : nil }
+        let boitier = tableau.lue(.vitesse, age: gps != nil || !voitureAllumee ? 5 : 75)
+        return max(gps ?? 0, boitier ?? 0) > 3
+    }
 
     private func passer(_ e: EtatBoitier) {
         guard etat != e || reprend && !occupe else { return }
@@ -219,8 +241,14 @@ public final class Liaison {
     public func permis(_ m: ModeLecture) -> Bool { !roule || m <= choixLecture ?? (demo ? .freins : .ecoute) }
 
     public func lire(_ m: ModeLecture) {
-        guard permis(m) else { return }
-        animer { (choixLecture, silence) = (m, false); tableau.recommencer() }
+        guard permis(m), m != choixLecture else { return }
+        animer {
+            (choixLecture, silence) = (m, nil)
+            tableau.recommencer()
+            // Un relevé complet n'existe pas en écoute seule.
+            if m == .ecoute { copie = nil }
+        }
+        relire = session != nil
         try? depot.base.ecrire("lecture", m)
     }
 
@@ -343,13 +371,13 @@ public final class Liaison {
         rendre(e == .boitierMuet ? .boitierMuet : .horsDePortee)
     }
 
-    private func photographier(_ m: ReleveComplet.Moment) async {
+    private func photographier(_ m: ReleveComplet.Moment, _ mode: ModeLecture) async {
         var e: Echec?
         await lien.mimer(m)
         do {
-            let r = try await Lecteur(profil: lecture.profil).releverTout(lien, m, continuer: { await !self.roule }, progression: { await self.avancerCopie($0) })
+            let r = try await Lecteur(profil: mode.profil).releverTout(garde(mode, arret: true), m, progression: { await self.avancerCopie($0) })
             if r.lues == 0 { e = .voitureMuette } else { try depot.base.garder(r) }
-        } catch RefusLabo.roule { e = .mouvement } catch { e = .perdu }
+        } catch RefusLabo.modeChange { return avancerCopie(0) } catch RefusLabo.roule { e = .mouvement } catch { e = .perdu }
         guard copie != nil else { return }
         animer { (copie, echec, releves) = (nil, e, depot.base.fichesReleves) }
     }
@@ -362,13 +390,24 @@ public final class Liaison {
     /// S'arrête plus tôt si quelqu'un demande quelque chose.
     private func patienter(_ s: Double, tant condition: () -> Bool = { true }) async {
         let fin = Date().addingTimeInterval(s * echelle)
-        while Date() < fin, !sollicite, condition(), lien.estConnecte, !Task.isCancelled { try? await pause(0.5) }
+        while Date() < fin, !interrompu, condition(), lien.estConnecte, !Task.isCancelled { try? await pause(0.5) }
     }
     private var sollicite: Bool { demande || copie != nil || pret != nil }
+    private var interrompu: Bool { sollicite || relire }
     private var enDirect: Bool { directOuvert && premierPlan }
     /// Un boîtier qui se libère ne répondra plus : il faut le rappeler.
     private var relie: Bool { lien.estConnecte && !lien.enLiberation }
-    private var choixFait: Bool { choixLecture != nil || demo }
+    /// `nil` tant que le choix n'est pas fait.
+    private var mode: ModeLecture? { choixLecture != nil || demo ? lecture : nil }
+    /// À partir de cette tension lue par le boîtier, la voiture est allumée, ou en charge.
+    private var seuilAllumee: Double { depot.seuils.enCharge - depot.decalage }
+
+    private func garde(_ m: ModeLecture?, arret: Bool = false) -> Garde {
+        Garde(lien: lien) { [weak self] in
+            guard let self, self.mode == m else { throw RefusLabo.modeChange }
+            if arret, self.roule { throw RefusLabo.roule }
+        }
+    }
     private var radioCoupee: Bool { lien.radio == .eteinte || lien.radio == .refusee }
 
     private func radioChangee(_ r: RadioBoitier) {
@@ -442,25 +481,34 @@ public final class Liaison {
 
     private func boucle() async {
         let lecteur = Lecteur()
-        // `chaud` : le boîtier sort d'un relevé ordinaire, ses réglages tiennent encore. `vite` : le tableau de bord attend.
-        var chaud = false, vite = true, essais = 0
+        // `chaud` : le boîtier sort d'un relevé ordinaire, ses réglages tiennent encore. `vite` : le tableau de bord attend. `sourd` : il refuse l'écoute, inutile d'insister.
+        var chaud = false, vite = true, essais = 0, sourd = false, dernier: ModeLecture?
         while !Task.isCancelled {
             // Après une coupure radio brève, le canal est à rouvrir. Sinon, ne fait rien.
             try? await lien.connecter()
+            // Le mode vaut pour tout le tour. Un autre choix l'arrête, et le suivant repart d'un boîtier remis à zéro.
+            let mode = mode, boitier = garde(mode)
+            if mode != dernier { (chaud, sourd, dernier) = (false, false, mode) }
+            relire = false
             // Un relevé demandé à la main lit tout. Seul, l'app ne réveille pas une voiture éteinte.
             // Un relevé complet ou un script attend : la tension suffit avant de lui laisser la place. Pareil pour le tableau de bord, voiture allumée.
             // Tant que le mode de lecture n'est pas choisi, rien n'est demandé à la voiture.
             let manuel = demande, attendu = pret != nil || copie != nil, rapide = vite && enDirect
-            let complet: Bool? = attendu || !choixFait ? false : manuel ? true : nil
+            let complet: Bool? = attendu || mode == nil ? false : manuel ? true : nil
             if manuel || attendu { passer(.lecture) }
             (demande, vite) = (false, false)
             progression = 0
             let suite = complet != false && !rapide
             let avancer: @Sendable (Double) async -> Void = { await self.avancer($0) }, premiere: @Sendable (Mesure) async -> Void = { await self.recevoirTension($0, suite: suite) }
-            let r: Releve, seuils = depot.seuils
+            var seuils = depot.seuils
+            seuils.enCharge = seuilAllumee
+            let r: Releve
             do {
-                r = lecture == .ecoute && choixFait ? try await LecteurEcoute.relever(lien, rapide: rapide || attendu, seuils: seuils, premiere: premiere, progression: avancer)
-                    : try await lecteur.relever(lien, complet: complet, rapide: rapide, chaud: chaud, seuils: seuils, premiere: premiere, progression: avancer)
+                r = mode == .ecoute ? try await LecteurEcoute.relever(boitier, rapide: rapide || attendu || sourd, seuils: seuils, premiere: premiere, progression: avancer)
+                    : try await lecteur.relever(boitier, complet: complet, rapide: rapide, chaud: chaud, seuils: seuils, premiere: premiere, progression: avancer)
+            } catch RefusLabo.modeChange {
+                demande = demande || manuel
+                continue
             } catch {
                 guard !Task.isCancelled else { return }
                 demande = manuel
@@ -470,14 +518,17 @@ public final class Liaison {
             guard !Task.isCancelled, let tension = r.mesures.first?.valeur else { return }
             for e in r.echecs where e.erreur == .illisible { journal.noter("Valeur masquée, \(e.grandeur.rawValue) : \(e.brute)") }
             let allumee = tension > seuils.enCharge, perdu = !lien.estConnecte || r.echecs.contains { $0.erreur == .deconnecte }
-            voir(allumee)
+            voir(tension)
+            if let v = r.vitesse { tableau.recevoir(.init(quoi: .vitesse, valeur: v)) }
+            if r.sourd { sourd = true }
+            if mode == .ecoute, sourd { animer { silence = .boitier } }
             // La voiture a été interrogée, au-delà du boîtier.
-            let interrogee = !attendu && !perdu && !(rapide && allumee) && choixFait && (complet == true || allumee)
-            chaud = interrogee && lecture != .ecoute && r.mesures.count > 1
+            let interrogee = !attendu && !perdu && !(rapide && allumee) && mode != nil && (complet == true || allumee)
+            chaud = interrogee && mode != .ecoute && r.mesures.count > 1
             animer {
                 if interrogee || !allumee, !attendu, !perdu { manquantes = interrogee && r.mesures.count > 1 ? r.echecs.map(\.grandeur) : [] }
                 // La tension est déjà gardée.
-                depot.ajouter(Array(r.mesures.dropFirst()), fini: choixFait)
+                depot.ajouter(Array(r.mesures.dropFirst()), fini: mode != nil)
             }
             surReleve()
             if perdu {
@@ -494,37 +545,39 @@ public final class Liaison {
 
             if let p = pret {
                 chaud = false
-                await p.faire(lien)
+                await p.faire(garde(mode, arret: true))
                 rendre(.fait)
                 guard !Task.isCancelled else { return }
                 if lien.estConnecte { passer(.connecte) }
                 continue
             }
-            if let m = copie?.moment {
+            if let m = copie?.moment, let mode {
                 chaud = false
-                await photographier(m)
+                await photographier(m, mode)
                 guard !Task.isCancelled else { return }
                 guard lien.estConnecte else { lacher(); return }
+                if copie != nil { continue }
                 passer(.connecte)
             } else {
                 // En écoute, une voiture allumée peut ne rien diffuser : elle ne dort pas pour autant.
-                passer(interrogee && r.mesures.count == 1 && !(allumee && lecture == .ecoute) ? .voitureMuette : .connecte)
+                passer(interrogee && r.mesures.count == 1 && !(allumee && mode == .ecoute) ? .voitureMuette : .connecte)
             }
 
             if enDirect, !allumee {
-                let fin = await attendreContact()
+                let fin = await attendreContact(boitier)
                 guard !Task.isCancelled else { return }
                 switch fin {
                 case .relire: vite = true; continue
-                case .muette: veille(rappel); return
                 case .erreur: continue
-                case .eteinte, .personne: break
+                case .eteinte, .muette, .sourde, .personne: break
                 }
             }
+            // Avant le choix du mode, ou quand le boîtier refuse l'écoute, seule la tension se lit, de loin en loin.
+            var suivable: Bool { mode != nil && !(mode == .ecoute && sourd) }
             // Voiture éteinte, le direct s'arrête : ses lectures garderaient la voiture éveillée.
-            if choixFait, allumee, enDirect || enSuivi {
+            if let mode, suivable, allumee, enDirect || enSuivi {
                 chaud = false
-                let fin = await suivreEnDirect(lecteur)
+                let fin = await suivreEnDirect(lecteur, mode, boitier)
                 guard !Task.isCancelled else { return }
                 switch fin {
                 case .relire: continue
@@ -534,16 +587,17 @@ public final class Liaison {
                     guard lien.estConnecte else { passer(.horsDePortee); return }
                     await patienter(2)
                     continue
+                case .sourde: sourd = true; animer { silence = .boitier }
                 case .personne: break
                 }
             }
             if demo { return }
             // Un appui pendant une relecture automatique.
-            if sollicite { continue }
+            if interrompu { continue }
             switch Suite.apres(tension: tension, premierPlan: premierPlan, trajet: enSuivi, seuils: seuils) {
             case .relireDans(let s):
-                // Avant le choix du mode, rien de plus à faire que l'attendre.
-                await patienter(s) { self.choixFait ? !self.enDirect && !self.enSuivi && self.premierPlan : self.premierPlan || self.enSuivi }
+                let suivable = suivable
+                await patienter(s) { suivable ? !self.enDirect && !self.enSuivi && self.premierPlan : self.premierPlan || self.enSuivi }
                 guard !Task.isCancelled else { return }
                 guard lien.estConnecte else { passer(.horsDePortee); return }
                 if !premierPlan, !enSuivi, !sollicite { veille(rappel); return }
@@ -551,7 +605,7 @@ public final class Liaison {
                 // Le temps de voir que le relevé a réussi.
                 if etat == .connecte, premierPlan { await patienter(1.5) }
                 guard !Task.isCancelled else { return }
-                if sollicite || enDirect { continue }
+                if interrompu || enDirect { continue }
                 guard lien.estConnecte else { passer(.horsDePortee); return }
                 veille(reprise)
                 return
@@ -564,127 +618,137 @@ public final class Liaison {
         lien.liberer(reprise: reprise)
     }
 
-    private func voir(_ allumee: Bool) { vue = (Date(), allumee) }
+    private func voir(_ tension: Double) {
+        let allumee = tension > seuilAllumee
+        vue = (Date(), allumee)
+        // Pour le trajet : ce qui n'a pas été lu voiture éteinte n'a rien coûté.
+        if !allumee { surEnergie(PointEnergie(date: Date(), tension: tension)) }
+    }
     private func avancer(_ p: Double) { animer { progression = p } }
 
     /// La 12 V s'affiche dès qu'elle est connue, sans attendre le reste.
     private func recevoirTension(_ m: Mesure, suite: Bool) {
         guard !Task.isCancelled else { return }
         animer { depot.ajouter([m], fini: false) }
-        if suite, m.valeur > depot.seuils.enCharge, etat != .connecte { passer(.lecture) }
+        if suite, m.valeur > seuilAllumee, etat != .connecte { passer(.lecture) }
     }
 
     // MARK: Direct
 
-    private enum Fin { case relire, eteinte, muette, erreur, personne }
+    private enum Fin { case relire, eteinte, muette, sourde, erreur, personne }
 
     /// Tableau de bord ouvert, voiture éteinte : la 12 V suffit à voir le contact se mettre. Elle vient du boîtier, la voiture n'est pas dérangée.
-    private func attendreContact() async -> Fin {
+    /// Dure autant que l'écran reste ouvert, mais plus calmement après 10 minutes.
+    private func attendreContact(_ b: Garde) async -> Fin {
         animer { attendContact = true }
         defer { animer { attendContact = false } }
-        let fin = Date().addingTimeInterval(600 * echelle)
-        while enDirect, Date() < fin {
-            await patienter(3) { self.enDirect }
-            if sollicite { return .relire }
-            guard !Task.isCancelled, let allumee = try? await lecteur12V() else { return .erreur }
+        let calme = Date().addingTimeInterval(600 * echelle)
+        while enDirect {
+            await patienter(Date() < calme ? 3 : 13) { self.enDirect }
+            if interrompu { return .relire }
+            guard !Task.isCancelled, let allumee = try? await lire12V(b) else { return .erreur }
             if allumee { return .relire }
         }
-        return enDirect ? .muette : .personne
+        return .personne
     }
 
     /// Écran ouvert, lit sans pause pour le tableau de bord. Sinon, pendant un trajet, une lecture toutes les 2 secondes suffit.
-    private func suivreEnDirect(_ lecteur: Lecteur) async -> Fin {
+    private func suivreEnDirect(_ lecteur: Lecteur, _ mode: ModeLecture, _ b: Garde) async -> Fin {
         do {
             while !Task.isCancelled, enDirect || enSuivi {
-                if sollicite { return .relire }
-                let ecoute = lecture == .ecoute
-                if let fini = enDirect ? try await (ecoute ? entendre() : montrer()) : try await (ecoute ? guetter() : veiller(lecteur)) { return fini }
+                if interrompu { return .relire }
+                if let fini = mode == .ecoute ? try await (enDirect ? entendre(b) : guetter(b)) : try await (enDirect ? montrer(lecteur, mode, b) : veiller(lecteur, b)) { return fini }
             }
             return .personne
-        } catch { return .erreur }
+        } catch RefusLabo.modeChange { return .relire } catch ErreurELM.commandeInconnue { return .sourde } catch { return .erreur }
     }
 
-    private func montrer() async throws -> Fin? {
+    private func montrer(_ lecteur: Lecteur, _ mode: ModeLecture, _ b: Garde) async throws -> Fin? {
         let fin = Date().addingTimeInterval(300 * echelle)
-        let mode = lecture
         var l = LecteurDirect(profil: mode.profil), tours = 0
-        try await l.preparer(lien)
-        while enDirect, mode == lecture, !sollicite, !Task.isCancelled {
-            try await l.tourner(lien) { await self.recevoir($0) }
+        try await l.preparer(b)
+        while enDirect, !interrompu, !Task.isCancelled {
+            try await l.tourner(b) { await self.recevoir($0) }
             if let e = PointEnergie(tableau) { surEnergie(e) }
             tours += 1
             if l.muet { return .muette }
             // Le boîtier redonne la 12 V sans interroger la voiture : dès qu'elle s'éteint, les lectures cessent, pour ne pas la garder éveillée.
-            if tours % 13 == 0, try await !encoreAllumee() { return .eteinte }
+            if tours % 13 == 0 {
+                guard try await encoreAllumee(b, cable: { try await lecteur.branchee(b) }) else { return .eteinte }
+                l.oublierCalculateur()
+            }
             if Date() > fin, !demo { return .relire }
         }
         return nil
     }
 
     /// Le tableau de bord en écoute seule.
-    private func entendre() async throws -> Fin? {
+    private func entendre(_ b: Garde) async throws -> Fin? {
         let fin = Date().addingTimeInterval(300 * echelle)
         var l = LecteurEcoute(), tours = 0
-        do { try await l.preparer(lien) } catch ErreurELM.commandeInconnue { return await rienEntendu() }
-        while enDirect, lecture == .ecoute, !sollicite, !Task.isCancelled {
-            try await l.tourner(lien) { await self.recevoir($0) }
+        try await l.preparer(b)
+        while enDirect, !interrompu, !Task.isCancelled {
+            try await l.tourner(b) { await self.recevoir($0) }
             if let e = PointEnergie(tableau) { surEnergie(e) }
             tours += 1
-            if l.muet { return await rienEntendu() }
-            if silence { animer { silence = false } }
-            if tours % 13 == 0, try await !encoreAllumee() { return .eteinte }
+            if l.muet {
+                // La voiture dort, ou ne diffuse rien sur sa prise. Une pause avant de réessayer.
+                animer { silence = .voiture }
+                await patienter(13) { self.enDirect }
+                return .relire
+            }
+            if silence != nil { animer { silence = nil } }
+            if tours % 13 == 0, try await !encoreAllumee(b, cable: { try await LecteurEcoute.branchee(b) }) { return .eteinte }
             if Date() > fin, !demo { return .relire }
         }
         return nil
     }
 
-    /// La voiture dort, ou ne diffuse rien sur sa prise. Une pause avant de réessayer.
-    private func rienEntendu() async -> Fin {
-        animer { silence = true }
-        await patienter(13) { self.enDirect && self.lecture == .ecoute }
-        return .relire
-    }
-
-    private func guetter() async throws -> Fin? {
+    private func guetter(_ b: Garde) async throws -> Fin? {
         let fin = Date().addingTimeInterval(600 * echelle)
         var l = LecteurEcoute(), tours = 0
-        try await l.preparer(lien)
-        while enSuivi, !enDirect, !sollicite, lecture == .ecoute, !Task.isCancelled {
-            try await l.veiller(lien) { await self.recevoir($0) }
+        try await l.preparer(b)
+        while enSuivi, !enDirect, !interrompu, !Task.isCancelled {
+            try await l.veiller(b) { await self.recevoir($0) }
             if let e = PointEnergie(tableau) { surEnergie(e) }
             tours += 1
             if l.chargeMuette { return .muette }
-            if tours % 8 == 0, try await !encoreAllumee() { return .eteinte }
+            if tours % 8 == 0, try await !encoreAllumee(b, cable: { try await LecteurEcoute.branchee(b) }) { return .eteinte }
             if Date() > fin { return .relire }
             await patienter(5) { self.enSuivi && !self.enDirect }
         }
         return nil
     }
 
-    private func veiller(_ lecteur: Lecteur) async throws -> Fin? {
+    private func veiller(_ lecteur: Lecteur, _ b: Garde) async throws -> Fin? {
         let fin = Date().addingTimeInterval(600 * echelle)
         var lectures = 0
-        try await lecteur.preparerDirect(lien)
-        while enSuivi, !enDirect, !sollicite, lecture != .ecoute, !Task.isCancelled {
-            surEnergie(PointEnergie(date: Date(), try await lecteur.lireDirect(lien)))
+        try await lecteur.preparerDirect(b)
+        while enSuivi, !enDirect, !interrompu, !Task.isCancelled {
+            let e = PointEnergie(date: Date(), try await lecteur.lireDirect(b))
             lectures += 1
-            if lectures % 8 == 0, try await !encoreAllumee() { return .eteinte }
+            if e.puissance != nil || e.charge != nil { surEnergie(e) } else if try await !lire12V(b) { surVoiture(false); return .eteinte }
+            if lectures % 8 == 0 {
+                guard try await encoreAllumee(b, cable: { try await lecteur.branchee(b) }) else { return .eteinte }
+                try await lecteur.reprendreDirect(b)
+            }
             if Date() > fin { return .relire }
             await patienter(2) { self.enSuivi && !self.enDirect }
         }
         return nil
     }
 
-    private func lecteur12V() async throws -> Bool {
-        let a = try await Lecteur().tension(lien).valeur > depot.seuils.enCharge
-        voir(a)
-        return a
+    private func lire12V(_ b: Garde) async throws -> Bool {
+        let v = try await Lecteur().tension(b).valeur
+        voir(v)
+        return v > seuilAllumee
     }
 
-    private func encoreAllumee() async throws -> Bool {
-        let a = try await lecteur12V()
-        surVoiture(a)
-        return a
+    /// Branchée, la 12 V monte aussi : le câble dit si c'est une recharge.
+    private func encoreAllumee(_ b: Garde, cable: () async throws -> Bool?) async throws -> Bool {
+        guard try await lire12V(b) else { surVoiture(false); return false }
+        surVoiture(try await cable() != true)
+        return true
     }
 
     private func recevoir(_ l: LecteurDirect.Lecture) { tableau.recevoir(l) }

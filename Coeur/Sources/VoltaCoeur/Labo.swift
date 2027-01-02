@@ -101,7 +101,7 @@ public struct ResultatLabo: Codable, Identifiable, Sendable, Hashable {
 }
 
 public enum RefusLabo: Error, Equatable, Sendable {
-    case codeInconnu(String), interdit(String), ecouteSeule, roule, pasDeSilence, tropLong
+    case codeInconnu(String), interdit(String), ecouteSeule, roule, pasDeSilence, tropLong, modeChange
 
     public var texte: String {
         switch self {
@@ -111,6 +111,7 @@ public enum RefusLabo: Error, Equatable, Sendable {
         case .roule: "La voiture roule"
         case .pasDeSilence: "Le boîtier refuse l’écoute"
         case .tropLong: "Trop long"
+        case .modeChange: "Le mode de lecture a changé"
         }
     }
 }
@@ -122,8 +123,10 @@ public actor HoteLabo {
 
     private let b: any Boitier
     public nonisolated let lecture: ModeLecture
-    private enum Etat: Equatable { case neuf, questions(String?), ecoute }
+    private enum Etat { case neuf, questions(Questionneur), ecoute }
     private var etat = Etat.neuf
+    /// La dernière fois que l'écoute a cherché la vitesse.
+    private var controle: ContinuousClock.Instant?
     /// Deux demandes lancées ensemble par le script passent l'une après l'autre.
     private var file: Task<Void, Never>?
     /// Les groupes où `toutEcouter` a entendu quelque chose.
@@ -149,19 +152,11 @@ public actor HoteLabo {
 
     private func lireSeul(_ id: String) async throws -> Lu? {
         guard lecture != .ecoute else { throw RefusLabo.ecouteSeule }
-        let profil = lecture.profil
-        guard let code = profil.codes.first(where: { $0.id == id }), let c = profil.calculateurs.first(where: { $0.nom == code.calculateur }),
-              let commande = CommandeELM.lire(code, profil: profil) else { throw RefusLabo.codeInconnu(id) }
-        if case .questions = etat {} else {
-            for r in CommandeELM.demarrage { _ = try await b.envoyer(r) }
-            etat = .questions(nil)
-        }
-        if etat != .questions(c.nom) {
-            for r in CommandeELM.selectionner(c, profil: profil) { _ = try await b.envoyer(r) }
-            etat = .questions(c.nom)
-        }
+        guard let code = lecture.profil.codes.first(where: { $0.id == id }) else { throw RefusLabo.codeInconnu(id) }
+        var q = if case .questions(let q) = etat { q } else { Questionneur(lecture.profil) }
+        defer { etat = .questions(q) }
         do {
-            let o = try ReponseELM.octets(try await b.envoyer(commande), identifiant: code.identifiant, reponse: c.reponse)
+            let o = try await q.poser(code, b)
             return Lu(id: id, nom: code.nom, brut: o.map { String(format: "%02X", $0) }.joined(), texte: code.texte(o), valeur: code.valeur(o), unite: code.unite)
         } catch ErreurELM.deconnecte { throw ErreurELM.deconnecte } catch is ErreurELM { return nil }
     }
@@ -181,12 +176,13 @@ public actor HoteLabo {
     private func capter(_ filtres: [CommandeELM?], _ nom: String, _ duree: Double) async throws -> (trames: [String: [String]], deborde: Bool) {
         guard duree > 0, duree <= 30 else { throw RefusLabo.tropLong }
         guard !filtres.contains(where: { $0 == nil }) else { throw RefusLabo.interdit(nom) }
-        if etat != .ecoute {
+        if case .ecoute = etat {} else {
             etat = .neuf
             for c in CommandeELM.demarrage { _ = try await b.envoyer(c) }
             for c in CommandeELM.preparerEcoute { guard try await b.envoyer(c).contains("OK") else { throw RefusLabo.pasDeSilence } }
             etat = .ecoute
         }
+        if controle.map({ .now - $0 > Questionneur.delai }) ?? true { try await arretee(); controle = .now }
         for c in filtres.compactMap({ $0 }) { _ = try await b.envoyer(c) }
         let r = try await b.ecouter(nil, delai: duree)
         // Un filtre mal tenu par le boîtier ne fait entrer aucune adresse de diagnostic.
@@ -206,7 +202,6 @@ public actor HoteLabo {
     }
 
     private func parcourir(_ depart: [(debut: Int, taille: Int)], _ duree: Double, _ progression: @Sendable (Double) async -> Void) async throws -> [String: [String]] {
-        try await arretee()
         let total = depart.map(\.taille).reduce(0, +)
         var r: [String: [String]] = [:], faits = 0, vus: [(debut: Int, taille: Int)] = []
         var groupes = Array(depart.reversed())
@@ -229,9 +224,7 @@ public actor HoteLabo {
     }
 
     /// La vitesse diffusée suffit, et ne coûte aucune question. Sans elle, on se fie à l'utilisateur : l'écoute ne dérange pas la voiture.
-    public func arretee() async throws {
-        let t = Trame.e208.first { $0.identifiant == "38D" }!
-        let l = try await ecouter(t.identifiant, 0.3)
-        if let v = l.last.flatMap({ ReponseELM.hexa($0) }).flatMap({ t.valeurs[0].lire($0) }), v > 3 { throw RefusLabo.roule }
+    private func arretee() async throws {
+        if let v = try await LecteurEcoute.premiereValeur("38D", b), v > 3 { throw RefusLabo.roule }
     }
 }

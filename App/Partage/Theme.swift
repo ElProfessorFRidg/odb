@@ -34,6 +34,16 @@ extension Font {
     static func large(_ taille: CGFloat) -> Font { .system(size: taille, weight: .heavy).width(.expanded).monospacedDigit() }
 }
 
+extension View {
+    /// Un texte qui rétrécit pour tenir garde la hauteur d'une ligne entière : les tuiles voisines restent alignées.
+    func ligne(_ f: Font) -> some View {
+        ZStack(alignment: .leading) {
+            Text("0").font(f).hidden()
+            self
+        }
+    }
+}
+
 /// Un nombre large et gras, suivi de son unité plus petite.
 struct Valeur: View {
     let texte: String
@@ -42,14 +52,8 @@ struct Valeur: View {
     var douce = Color(Palette.texteDoux)
 
     var body: some View {
-        let (n, u) = Self.couper(texte)
+        let (n, u) = Textes.couper(texte)
         Text("\(Text(n).font(police))\(Text(u.isEmpty ? "" : "\u{00A0}" + u).font(unite).foregroundStyle(douce))")
             .lineLimit(1).minimumScaleFactor(0.55)
-    }
-
-    /// « 93,1 % » donne « 93,1 » et « % », « – km/h » donne « – » et « km/h ». « À surveiller » reste entier.
-    static func couper(_ t: String) -> (String, String) {
-        guard let i = t.lastIndex(where: { $0 == " " || $0 == "\u{00A0}" }), t[..<i].contains(where: \.isNumber) || t[..<i] == "–", !t[i...].contains(where: \.isNumber) else { return (t, "") }
-        return (String(t[..<i]), String(t[t.index(after: i)...]))
     }
 }

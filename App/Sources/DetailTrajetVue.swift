@@ -16,8 +16,10 @@ struct CarteTrajet: View {
     private var region: MKCoordinateRegion {
         let la = points.map(\.position.latitude), lo = points.map(\.position.longitude)
         guard let s = la.min(), let n = la.max(), let o = lo.min(), let e = lo.max() else { return MKCoordinateRegion() }
-        return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (s + n) / 2, longitude: (o + e) / 2),
-                                  span: MKCoordinateSpan(latitudeDelta: max((n - s) * 1.34, 0.004), longitudeDelta: max((e - o) * 1.34, 0.004)))
+        // Plus de place en bas : le mot « Plans » y est écrit.
+        let bas = (n - s) * 0.08
+        return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (s + n) / 2 - bas, longitude: (o + e) / 2),
+                                  span: MKCoordinateSpan(latitudeDelta: max((n - s) * 1.34 + 2 * bas, 0.004), longitudeDelta: max((e - o) * 1.34, 0.004)))
     }
 
     var body: some View {
@@ -324,7 +326,7 @@ struct DetailTrajetVue: View {
     private func chiffres(_ t: Trajet) -> some View {
         Grille {
             Tuile(nom: "Distance", valeur: Textes.distance(t.bilan.distance), icone: "road.lanes")
-            Tuile(nom: "Durée", valeur: Textes.duree(t.duree), icone: "clock.fill")
+            Tuile(nom: "Durée", valeur: Textes.duree(t.dureeAffichee), icone: "clock.fill")
             Tuile(nom: "Maximum", valeur: Textes.vitesse(t.bilan.vitesseMax), icone: "gauge.with.dots.needle.67percent")
             Tuile(nom: "À l’arrêt", valeur: Textes.duree(t.bilan.tempsArret), icone: "pause.circle.fill")
             Tuile(nom: "Freinages forts", valeur: t.bilan.freinages.map { "\($0)" } ?? "–", icone: "exclamationmark.brakesignal")

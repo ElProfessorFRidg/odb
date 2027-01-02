@@ -74,6 +74,9 @@ public struct PointEnergie: Codable, Hashable, Sendable {
         (self.energie, self.temperature, self.tension) = (energie, temperature, tension)
     }
 
+    /// Le boîtier répond, la voiture est éteinte : il ne reste que la tension de repos.
+    public var eteinte: Bool { puissance == nil && charge == nil && tension ?? 99 < Seuils().enCharge }
+
     public init(date: Date, _ v: [Grandeur: Double]) {
         var p: Double?
         if let u = v[.tensionPack], let i = v[.courantPack] { p = u * i / 1000 }
@@ -112,6 +115,12 @@ public struct Trajet: Codable, Identifiable, Hashable, Sendable {
 
     public var enCours: Bool { fin == nil }
     public var duree: TimeInterval { (fin ?? debut).timeIntervalSince(debut) }
+    /// Celle que l'on retrouve en soustrayant les deux heures affichées, et qui s'additionne dans les totaux.
+    public var dureeAffichee: TimeInterval { dureeAffichee(a: fin ?? debut) }
+    public func dureeAffichee(a date: Date) -> TimeInterval {
+        func minute(_ d: Date) -> Double { (d.timeIntervalSince1970 / 60).rounded(.down) }
+        return max(1, minute(date) - minute(debut)) * 60
+    }
     /// Arrêts compris, hors passages sans GPS : leur distance n'est pas connue. En mètres par seconde.
     public var vitesseMoyenne: Double? {
         let t = duree - bilan.tempsSansGPS

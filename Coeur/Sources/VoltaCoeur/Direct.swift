@@ -49,6 +49,9 @@ public struct LecteurDirect: Sendable {
         (calculateur, echecs) = (nil, [:])
     }
 
+    /// Un autre calculateur a été interrogé entre deux tours.
+    public mutating func oublierCalculateur() { calculateur = nil }
+
     /// Les premiers tours lisent tout : l'écran se remplit en quelques secondes.
     static let remplissage = 3
 
@@ -57,9 +60,9 @@ public struct LecteurDirect: Sendable {
         func lentes(_ n: String, _ rang: Int) -> [Direct] {
             let g = Direct.lentes[n] ?? []
             if tour < Self.remplissage {
-                let tous = g.joined().reduce(into: [Direct]()) { if !$0.contains($1) { $0.append($1) } }
+                let tous = g.reduce(into: [[Direct]]()) { if !$0.contains($1) { $0.append($1) } }
                 let part = (tous.count + Self.remplissage - 1) / Self.remplissage
-                return tous.dropFirst(tour * part).prefix(part).filter(permis)
+                return tous.dropFirst(tour * part).prefix(part).joined().filter(permis)
             }
             let l = g.map { $0.filter(permis) }.filter { !$0.isEmpty }
             return l.isEmpty ? [] : l[rang % l.count]

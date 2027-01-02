@@ -284,8 +284,8 @@ struct Tuile<Dessin: View>: View {
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
-                Valeur(texte: valeur).foregroundStyle(Color(Palette.texte))
-                Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7)
+                Valeur(texte: valeur).foregroundStyle(Color(Palette.texte)).ligne(.large(.title3))
+                Text(nom).font(.footnote.weight(.medium)).foregroundStyle(Color(Palette.texteDoux)).lineLimit(1).minimumScaleFactor(0.7).ligne(.footnote)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -343,6 +343,8 @@ struct Ligne<Fin: View>: View {
     let nom: String
     var couleur = Palette.marque
     var valeur = ""
+    /// Un menu ou une date passe aussi sous le nom quand le texte est très agrandi.
+    var dessous = false
     @ViewBuilder let fin: Fin
     @Environment(\.dynamicTypeSize) private var taille
 
@@ -354,14 +356,15 @@ struct Ligne<Fin: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(nom).fontWeight(.medium)
                     if !valeur.isEmpty { Text(valeur).foregroundStyle(Color(Palette.texteDoux)) }
+                    if dessous { fin }
                 }
                 Spacer(minLength: F.xs)
             } else {
-                Text(nom).fontWeight(.medium)
+                Text(nom).fontWeight(.medium).layoutPriority(1)
                 Spacer(minLength: F.xs)
-                Text(valeur).monospacedDigit().foregroundStyle(Color(Palette.texteDoux))
+                if !valeur.isEmpty { Text(valeur).monospacedDigit().foregroundStyle(Color(Palette.texteDoux)) }
             }
-            fin
+            if !dessous || !taille.isAccessibilitySize { fin }
         }
         .frame(minHeight: F.xl)
         .contentShape(.rect)

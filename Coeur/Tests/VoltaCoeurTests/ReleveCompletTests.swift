@@ -10,7 +10,11 @@ struct ReleveCompletTests {
         try await s.connecter()
         let r = try await lire(s, .prete), recues = await s.recues
         #expect(r.lectures.map(\.id).sorted() == Code.e208.map(\.id).sorted())
-        #expect(DirectTests.demandes(recues).sorted() == Code.e208.map(\.id).sorted())
+        // Seule la vitesse revient : avant la première question, puis au moins toutes les 34.
+        let demandes = DirectTests.demandes(recues), vitesse = "VCU D402"
+        #expect(demandes.filter { $0 != vitesse }.sorted() == Code.e208.map(\.id).filter { $0 != vitesse }.sorted())
+        #expect(demandes.first == vitesse)
+        #expect(demandes.split(separator: vitesse).allSatisfy { $0.count <= 34 })
         #expect(recues.allSatisfy { CommandeELM($0) != nil })
         #expect(r.lues == r.lectures.count)
         // Les 108 cellules arrivent entières.

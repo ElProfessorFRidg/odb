@@ -20,6 +20,7 @@ struct AccueilVue: View {
                     if let e = magasin.erreurBase { ErreurBaseVue(detail: e) }
                     Consigne { boitiers = true }
                     if suivi.bloque { AccesPosition() }
+                    if suivi.erreur != nil { Raison(texte: "Trajets non enregistrés : iPhone plein ?", icone: "externaldrive.badge.xmark") }
                     if let t = suivi.enCours { CarteEnRoute(trajet: t).transition(.scale(scale: 0.9).combined(with: .opacity)) }
                     if let t = aConfirmer { QuestionTrajet(trajet: t).carte(F.s).transition(.scale(scale: 0.9).combined(with: .opacity)) }
                     if let m = magasin.aConfirmer { ConfirmationRepos(mesure: m).transition(.scale(scale: 0.9).combined(with: .opacity)) }

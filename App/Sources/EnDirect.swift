@@ -44,7 +44,7 @@ final class EnDirect {
     func finir(_ t: Trajet?) {
         guard let a = activite else { return }
         (activite, dernier) = (nil, nil)
-        let contenu = t.map { ActivityContent(state: TrajetEnDirect.ContentState(debut: $0.debut, distance: $0.bilan.distance, duree: $0.duree), staleDate: nil) }
+        let contenu = t.map { ActivityContent(state: TrajetEnDirect.ContentState(debut: $0.debut, distance: $0.bilan.distance, duree: $0.dureeAffichee), staleDate: nil) }
         Task { await a.end(contenu, dismissalPolicy: t == nil ? .immediate : .after(Date().addingTimeInterval(15 * 60))) }
     }
 }

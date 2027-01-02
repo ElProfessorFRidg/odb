@@ -1,10 +1,10 @@
 #!/bin/bash
-# Sur un iPhone 15 simulé. `captures` : une image par écran et par état. `tests` : parcours complet, mise à jour, accessibilité.
+# Sur un iPhone 15 simulé. `captures` : une image par écran et par état. `tests` : parcours complet, trajets, mise à jour. `boitier` : direct, labo et connexion. `acces` : accessibilité et refus.
 # `apercu` : quelques écrans et trois vidéos, pour juger vite une retouche. `trajets` : seulement les tests des trajets.
 set -euo pipefail
 ID=com.elprofessorfridg.volta208
 S=build/captures
-PARTIE=${1:?captures, tests, trajets ou apercu}
+PARTIE=${1:?captures, tests, boitier, acces, trajets ou apercu}
 P=build/sim/Build/Products
 APP=$P/Debug-iphonesimulator/Volta208.app
 mkdir -p "$S"
@@ -122,12 +122,20 @@ apercu() {
 
 case "$PARTIE" in captures) captures; exit 0;; apercu) apercu; exit 0;; esac
 ECHEC=0
+if [ "$PARTIE" = boitier ]; then for N in test7TableauDeBord test8Labo test9Boitier test10Bluetooth; do teste $N || ECHEC=1; done; exit $ECHEC; fi
+if [ "$PARTIE" = acces ]; then
+  teste test3Accessibilite || ECHEC=1
+  teste test5Refus || ECHEC=1
+  # Réinstallée, l'app redemande l'accord pour les notifications.
+  xcrun simctl uninstall "$T" $ID
+  teste test11NotificationsRefusees || ECHEC=1
+  exit $ECHEC
+fi
 [ "$PARTIE" = trajets ] && { S=$S/apercu; mkdir -p "$S"; }
 teste RenduTests/testRendus || ECHEC=1
 teste RenduTests/testValeursSansBoitier || ECHEC=1
 [ "$PARTIE" = trajets ] || teste test1Parcours || ECHEC=1
 teste test4Trajet || ECHEC=1
-if [ "$PARTIE" != trajets ]; then for N in test7TableauDeBord test8Labo test9Boitier test10Bluetooth; do teste $N || ECHEC=1; done; fi
 # L'iPhone redémarre : rien ne doit se perdre.
 xcrun simctl shutdown "$T" && xcrun simctl bootstatus "$T" -b > /dev/null
 etape "redémarré"
@@ -136,9 +144,4 @@ etape "redémarré"
 if [ "$PARTIE" = trajets ]; then teste test6CarnetMisAJour || ECHEC=1; exit $ECHEC; fi
 teste test2MiseAJour || ECHEC=1
 teste test6CarnetMisAJour || ECHEC=1
-teste test5Refus || ECHEC=1
-teste test3Accessibilite || ECHEC=1
-# Réinstallée, l'app redemande l'accord pour les notifications.
-xcrun simctl uninstall "$T" $ID
-teste test11NotificationsRefusees || ECHEC=1
 exit $ECHEC

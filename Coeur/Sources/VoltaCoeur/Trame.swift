@@ -119,6 +119,15 @@ public struct LecteurEcoute: Sendable {
         }
     }
 
+    /// La première valeur d'une trame, tout de suite. `nil` si la voiture ne la diffuse pas.
+    static func premiereValeur(_ i: String, _ b: some Boitier) async throws -> Double? {
+        let t = Trame.e208.first { $0.identifiant == i }!
+        return try await ecouter(t, b).flatMap { t.valeurs[0].lire($0) }
+    }
+
+    /// Le câble de recharge, sans rien demander.
+    public static func branchee(_ b: some Boitier) async throws -> Bool? { try await premiereValeur("4A2", b).map { $0 > 0 } }
+
     static func ecouter(_ t: Trame, _ b: some Boitier) async throws -> [UInt8]? {
         _ = try await b.envoyer(.filtrer(t))
         return ReponseELM.trame(try await b.ecouter(t, delai: max(0.3, Double(t.periode) * 1.5 / 1000)), t)
@@ -137,6 +146,7 @@ public struct LecteurEcoute: Sendable {
         do {
             var l = LecteurEcoute()
             try await l.preparer(b)
+            r.vitesse = try await premiereValeur("38D", b)
             for (n, (i, g)) in [("3A8", Grandeur.charge), ("5C3", .tensionPack), ("44E", .tension12VVoiture), ("5B2", .temperatureExterieure), ("552", .kilometrage), ("4A2", .cableBranche)].enumerated() {
                 let t = Trame.e208.first { $0.identifiant == i }!
                 if let o = try await ecouter(t, b), let v = t.valeurs[0].lire(o) {
@@ -144,6 +154,8 @@ public struct LecteurEcoute: Sendable {
                 }
                 await progression(Double(n + 1) / 6)
             }
+        } catch ErreurELM.commandeInconnue {
+            r.sourd = true
         } catch is ErreurELM {}
         return r
     }

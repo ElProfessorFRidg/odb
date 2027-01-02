@@ -19,6 +19,8 @@ final class Magasin {
     var etalonnage: Etalonnage? { didSet { garder("etalonnage", etalonnage) } }
     var rappel = Rappel() { didSet { garder("rappel", rappel); if !demo { Notifications.programmerRappel(rappel) } } }
 
+    var decalage: Double { etalonnage?.decalage ?? 0 }
+
     private(set) var bilan = Bilan12V()
     private(set) var etats12V: [UUID: Etat12V] = [:]
     private(set) var supprimee: Mesure?

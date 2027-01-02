@@ -25,6 +25,10 @@ public struct Releve: Sendable {
     /// Données attendues mais non lues, avec la réponse brute pour le diagnostic.
     public var echecs: [(grandeur: Grandeur, erreur: ErreurELM?, brute: String)] = []
     public var complet: Bool { echecs.isEmpty }
+    /// En km/h. Elle dit si la voiture roule, et n'entre pas dans l'historique.
+    public var vitesse: Double?
+    /// Le boîtier refuse l'écoute seule.
+    public var sourd = false
 }
 
 public struct Lecteur: Sendable {
@@ -62,7 +66,8 @@ public struct Lecteur: Sendable {
             let reglages = CommandeELM.demarrage.dropFirst(chaud ? 1 : 0)
             let calculateurs = profil.calculateurs.filter { c in profil.donnees.contains { $0.calculateur == c.nom } }
             // Les réglages comptent aussi : l'anneau avance dès la première seconde.
-            let total = Double(reglages.count + calculateurs.map { CommandeELM.selectionner($0, profil: profil).count }.reduce(0, +) + profil.donnees.count)
+            let selections = calculateurs.map { CommandeELM.selectionner($0, profil: profil).count }.reduce(0, +)
+            let total = Double(reglages.count + selections + profil.donnees.count + 1)
             var faites = 0.0, endormis = 0
             func faire(_ l: some Sequence<CommandeELM>) async throws {
                 for c in l { _ = try await b.envoyer(c); faites += 1; await progression(faites / total) }
@@ -71,6 +76,15 @@ public struct Lecteur: Sendable {
             for calculateur in calculateurs {
                 try await faire(CommandeELM.selectionner(calculateur, profil: profil))
                 var muet = 0, lues = 0
+                if calculateur.nom == Direct.vitesse.code.calculateur, ContinuousClock.now < fin, let c = CommandeELM.lire(Direct.vitesse.code, profil: profil) {
+                    do {
+                        r.vitesse = Direct.vitesse.code.valeur(try ReponseELM.octets(try await b.envoyer(c), identifiant: Direct.vitesse.code.identifiant, reponse: calculateur.reponse))
+                    } catch let e as ErreurELM where e != .deconnecte {
+                        if e == .aucuneDonnee || e == .delaiDepasse { muet += 1 }
+                    }
+                    faites += 1
+                    await progression(faites / total)
+                }
                 for d in profil.donnees where d.calculateur == calculateur.nom {
                     // Un calculateur qui ignore deux demandes de suite dort : inutile d'insister. Après lui, une seule demande suffit pour juger les autres.
                     if muet >= (endormis > 0 ? 1 : 2) {
@@ -98,8 +112,20 @@ public struct Lecteur: Sendable {
     public static let direct: [Grandeur] = [.tensionPack, .courantPack, .charge, .energie, .temperature, .tension12VVoiture]
 
     public func preparerDirect(_ b: some Boitier) async throws {
-        try await demarrer(b)
+        for c in CommandeELM.demarrage { _ = try await b.envoyer(c) }
+        try await reprendreDirect(b)
+    }
+
+    /// Après une question à un autre calculateur.
+    public func reprendreDirect(_ b: some Boitier) async throws {
         if let c = calculateurDirect { try await selectionner(c, b) }
+    }
+
+    /// Le câble de recharge. `nil` si la voiture ne le dit pas.
+    public func branchee(_ b: some Boitier) async throws -> Bool? {
+        guard let d = profil.donnees.first(where: { $0.grandeur == .cableBranche }), let c = profil.calculateur(de: d) else { return nil }
+        try await selectionner(c, b)
+        return try await lire(d, c, b).valeur.map { $0 > 0 }
     }
 
     public func lireDirect(_ b: some Boitier) async throws -> [Grandeur: Double] {
@@ -113,10 +139,6 @@ public struct Lecteur: Sendable {
     }
 
     private var calculateurDirect: Profil.Calculateur? { profil.calculateurs.first { $0.nom == "BMS" } }
-
-    private func demarrer(_ b: some Boitier) async throws {
-        for c in CommandeELM.demarrage { _ = try await b.envoyer(c) }
-    }
 
     private func selectionner(_ c: Profil.Calculateur, _ b: some Boitier) async throws {
         for c in CommandeELM.selectionner(c, profil: profil) { _ = try await b.envoyer(c) }

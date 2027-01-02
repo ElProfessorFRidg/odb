@@ -57,6 +57,7 @@ public final class Enregistreur {
             case .points(_, let p): points += p
             case .fin(let t):
                 ecrire(t.id)
+                (points, energies) = ([], [])
                 var fini = t
                 // Relu dans la base : le bilan affiché est celui de ce qui est vraiment enregistré.
                 if let p = try? base.points(t.id), let e = try? base.energies(t.id), !p.isEmpty { fini.resumer(p, e) }
@@ -92,6 +93,8 @@ public final class Enregistreur {
         if let id, !points.isEmpty || !energies.isEmpty, var t = detecteur.enCours ?? (try? base.trajetsEnCours())?.first(where: { $0.id == id }) {
             t.fin = nil
             essayer { try base.enregistrer(t, points: points, energies: energies) }
+            // Ce qui n'a pas pu s'écrire attend le prochain essai.
+            if erreur != nil { return }
         }
         (points, energies) = ([], [])
         garder()

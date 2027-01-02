@@ -104,7 +104,7 @@ private struct BatteriesVue: View {
                         couleur: etat == .incertaine ? Palette.texteDoux : etat == .enCharge ? Affichage12V.enCharge.encre : Palette.marque)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(m.date.formatted(.dateTime.weekday(.abbreviated).day())), \(m.date.formatted(date: .omitted, time: .shortened))").fontWeight(.medium).foregroundStyle(Color(Palette.texte))
-                Text(Textes.nom(m.source) + (etat == .incertaine ? ", incertaine" : etat == .enCharge ? ", en charge" : "")).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
+                Text(Textes.nom(m.source) + (etat == .incertaine ? ", incertaine" : etat == .enCharge ? ", alimentée" : "")).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             }
             Spacer()
             Valeur(texte: Textes.valeur(m.valeur, m.grandeur), police: .large(.headline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))

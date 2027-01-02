@@ -6,8 +6,10 @@ import Testing
     let base = try! Base()
     var seuils = Seuils()
     var mesures: [Mesure] = []
+    var etalonnage: Etalonnage?
+    var decalage: Double { etalonnage?.decalage ?? 0 }
     var tension: Mesure? { mesures.last { $0.grandeur == .tension12V } }
-    func ajouter(_ m: [Mesure], fini: Bool) { mesures += m }
+    func ajouter(_ m: [Mesure], fini: Bool) { mesures += m.map { etalonnage?.appliquer($0) ?? $0 } }
     func compter(_ g: Grandeur) -> Int { mesures.count { $0.grandeur == g } }
 }
 
@@ -17,12 +19,12 @@ import Testing
     private let vue = UUID()
 
     /// Le boîtier est déjà connu et le mode de lecture choisi.
-    private func monter(_ s: Simulateur.Scenario = .normal, mode: ModeLecture? = .traction, radio: RadioBoitier = .prete, regler: (FauxLien) -> Void = { _ in }) -> (Liaison, FauxLien) {
+    private func monter(_ s: Simulateur.Scenario = .normal, mode: ModeLecture? = .traction, radio: RadioBoitier = .prete, echelle: Double = 0.01, regler: (FauxLien) -> Void = { _ in }) -> (Liaison, FauxLien) {
         try? depot.base.ecrire("boitier", BoitierConnu(id: vue, nom: "Essai"))
         if let mode { try? depot.base.ecrire("lecture", mode) }
-        let f = FauxLien(s, radio: radio, echelle: 0.01)
+        let f = FauxLien(s, radio: radio, echelle: echelle)
         regler(f)
-        return (Liaison(depot, f, echelle: 0.01), f)
+        return (Liaison(depot, f, echelle: echelle), f)
     }
 
     private func jusqua(_ s: Double = 6, _ c: () -> Bool) async -> Bool {
@@ -35,22 +37,23 @@ import Testing
     // MARK: Premier branchement
 
     /// Avant le choix du mode, seule la tension du boîtier est lue. La voiture n'est pas interrogée.
-    @Test func rienNEstDemandeAvantLeChoix() async {
-        let f = FauxLien(.silencieuse, echelle: 0.01), l = Liaison(depot, f, echelle: 0.01)
+    @Test func rienNEstDemandeAvantLeChoix() async throws {
+        // Plus lent que les autres : sur une machine chargée, la recherche ne doit pas finir avant d'avoir trouvé.
+        let f = FauxLien(.silencieuse, echelle: 0.05), l = Liaison(depot, f, echelle: 0.05)
         #expect(l.etat == .aucun && l.blocage == .aucunBoitier)
         l.premierPlan(true)
         l.chercher()
         #expect(l.etat == .recherche)
         #expect(await jusqua { !l.trouves.isEmpty })
-        l.choisir(l.trouves[0])
+        l.choisir(try #require(l.trouves.first))
         #expect(await jusqua { l.etat == .connecte })
         l.relever()
         l.suivre(true)
         l.directOuvert = true
-        #expect(await jusqua { l.etat == .connecte && depot.compter(.tension12V) > 2 })
+        #expect(await jusqua(12) { l.etat == .connecte && depot.compter(.tension12V) > 2 })
         // Voiture allumée, tableau de bord ouvert et trajet en cours : toujours rien, et pas de lecture en boucle non plus.
         let n = f.recues.count
-        try? await Task.sleep(for: .milliseconds(100))
+        try? await Task.sleep(for: .milliseconds(500))
         #expect(f.recues.count - n < 12, "\(f.recues.count - n) commandes en 10 secondes simulées")
         #expect(l.blocage == .modeLecture && l.empechement() == .modeLecture)
         #expect(f.recues.allSatisfy { ["ATRV", "ATZ", "ATI"].contains($0) }, "\(Set(f.recues))")
@@ -339,16 +342,18 @@ import Testing
         #expect(l.blocage == nil)
     }
 
-    /// Dix minutes sans contact : le boîtier est rendu, et l'écran propose de reprendre.
-    @Test func directOublieVoitureEteinte() async {
-        let (l, f) = monter()
+    /// Le contact vient après un long moment : tant que l'écran est ouvert, le tableau de bord l'attend, sans geste à faire.
+    @Test func directLongtempsAvantLeContact() async {
+        let (l, f) = monter(echelle: 0.002)
         l.premierPlan(true)
         l.directOuvert = true
-        #expect(await jusqua(10) { l.etat == .attente && !f.estConnecte })
-        #expect(l.blocage == .contact)
+        #expect(await jusqua { l.blocage == .contact })
+        // Un quart d'heure.
+        try? await Task.sleep(for: .seconds(1.8))
+        #expect(l.blocage == .contact && l.etat == .connecte && f.estConnecte && questions(f) == 0)
         f.scenario = .conduite
-        l.relever()
         #expect(await jusqua { l.tableau.vitesse() != nil })
+        #expect(l.blocage == nil)
     }
 
     @Test func directHorsDePortee() async {
@@ -370,8 +375,135 @@ import Testing
         let (l, f) = monter(.silencieuse, mode: .ecoute)
         l.premierPlan(true)
         l.directOuvert = true
-        #expect(await jusqua { l.silence })
+        #expect(await jusqua { l.silence == .voiture })
         #expect(questions(f) == 0 && !f.recues.contains { $0.hasPrefix("ATSH") })
+    }
+
+    /// En charge, la 12 V monte comme en roulant. Le carnet de trajets ne doit pas y voir un départ, tableau de bord ouvert ou non.
+    @Test(arguments: [ModeLecture.traction, .ecoute], [true, false]) func uneRechargeNEstPasUnDepart(_ m: ModeLecture, direct: Bool) async {
+        let (l, f) = monter(m == .ecoute ? .conduite : .silencieuse, mode: m)
+        await f.mimer(.enCharge)
+        var faits: [Bool] = []
+        l.surVoiture = { faits.append($0) }
+        l.premierPlan(true)
+        l.directOuvert = direct
+        l.suivre(!direct)
+        #expect(await jusqua(12) { faits.count >= 3 })
+        #expect(!faits.contains(true), "\(faits)")
+        // Débranchée, c'est une voiture allumée.
+        await f.mimer(.prete)
+        #expect(await jusqua(12) { faits.last == true })
+    }
+
+    /// L'étalonnage compte aussi pour savoir si la voiture est allumée.
+    @Test func laTensionEtalonneeDitSiLaVoitureEstAllumee() async {
+        // Le boîtier lit 0,7 V trop haut : 12,6 V lus, 11,9 V vrais.
+        depot.etalonnage = Etalonnage(multimetre: 11.9, boitier: 12.6)
+        depot.seuils.enCharge = 12.5
+        let (l, f) = monter()
+        l.premierPlan(true)
+        #expect(await jusqua { l.etat == .attente })
+        #expect(questions(f) == 0 && !l.voitureAllumee)
+        #expect(abs((depot.tension?.valeur ?? 0) - 11.9) < 0.001)
+    }
+
+    // MARK: Changer de mode
+
+    /// « Écoute seule » arrête les questions tout de suite, même au milieu d'un relevé.
+    @Test(arguments: ["relevé", "relevé complet", "direct", "trajet"]) func lEcouteSeuleArreteLesQuestions(_ quoi: String) async {
+        let (l, f) = monter(.silencieuse, mode: .freins)
+        l.premierPlan(true)
+        if quoi == "direct" { l.directOuvert = true }
+        if quoi == "trajet" { l.suivre(true) }
+        if quoi == "relevé complet" {
+            _ = await jusqua { l.etat == .connecte }
+            l.copier(.prete)
+            #expect(await jusqua { l.copie?.part ?? 0 > 0.05 })
+        } else {
+            #expect(await jusqua { questions(f) > (quoi == "relevé" ? 2 : 20) })
+        }
+        l.lire(.ecoute)
+        #expect(l.copie == nil && l.echec == nil)
+        let n = f.recues.count
+        #expect(await jusqua { f.recues.dropFirst(n).contains("ATCSM1") })
+        let apres = f.recues.dropFirst(n)
+        // Une seule peut déjà être partie.
+        #expect(apres.count { $0.hasPrefix("22") } <= 1 && !apres.contains("ATSH6AD"), "\(apres)")
+        #expect(l.releves.isEmpty)
+    }
+
+    /// Dans l'autre sens, le boîtier sort du silence par une remise à zéro, et la lecture suit sans attendre la minute suivante.
+    @Test func quitterLEcouteSeule() async {
+        let (l, f) = monter(.silencieuse, mode: .ecoute)
+        l.premierPlan(true)
+        #expect(await jusqua { l.etat == .connecte })
+        let n = f.recues.count, debut = Date()
+        l.lire(.traction)
+        #expect(await jusqua { questions(f) > 0 })
+        // En secondes simulées. La machine qui teste peut être lente : bien en dessous d'une minute suffit.
+        #expect(Date().timeIntervalSince(debut) * 100 < 40)
+        let avant = f.recues.dropFirst(n).prefix { !$0.hasPrefix("22") }
+        #expect(avant.contains("ATZ"), "\(avant)")
+    }
+
+    /// Un mode choisi pendant la toute première mesure compte tout de suite, et n'accuse pas la voiture de dormir.
+    @Test func modeChoisiPendantLaPremiereMesure() async {
+        let (l, f) = monter(.silencieuse, mode: nil, echelle: 0.05)
+        l.premierPlan(true)
+        #expect(await jusqua { f.recues.contains("ATRV") })
+        l.lire(.traction)
+        l.relever()
+        var etats: Set<EtatBoitier> = []
+        #expect(await jusqua { etats.insert(l.etat); return depot.compter(.charge) > 0 && l.etat == .connecte })
+        #expect(!etats.contains(.voitureMuette))
+    }
+
+    /// Un relevé complet passé de « Avec l'ABS » à « Sans l'ABS » recommence, sans l'ABS.
+    @Test func releveCompletQuiChangeDeMode() async {
+        let (l, f) = monter(.silencieuse, mode: .freins)
+        l.premierPlan(true)
+        _ = await jusqua { l.etat == .connecte }
+        l.copier(.prete)
+        #expect(await jusqua { l.copie?.part ?? 0 > 0.05 })
+        l.lire(.traction)
+        let n = f.recues.count
+        #expect(await jusqua(12) { l.copie == nil })
+        #expect(l.releves.count == 1 && l.echec == nil && !f.recues.dropFirst(n).contains("ATSH6AD"))
+    }
+
+    // MARK: Vitesse inconnue
+
+    /// Trajets coupés, tableau de bord fermé : seul le boîtier peut dire que la voiture roule.
+    @Test(arguments: [ModeLecture.traction, .ecoute]) func sansGPSLaVitesseVientDuReleve(_ m: ModeLecture) async {
+        let (l, _) = monter(.conduite, mode: m)
+        l.premierPlan(true)
+        #expect(await jusqua { l.empechement(ecoutePermise: true) == .mouvement })
+        #expect(!l.permis(.freins) && l.permis(.ecoute))
+    }
+
+    /// Le relevé complet demande la vitesse en premier : en roulant, il s'arrête après une question.
+    @Test func leReleveCompletCommenceParLaVitesse() async throws {
+        let s = Simulateur(.conduite)
+        try await s.connecter()
+        await #expect(throws: RefusLabo.roule) { try await Lecteur(profil: .e208Freins).releverTout(s, .prete) }
+        #expect(await s.recues.filter { $0.hasPrefix("22") } == ["22D402"])
+    }
+
+    /// Un boîtier qui refuse le silence n'est pas redémarré sans fin : la tension suffit, une fois par minute.
+    @Test(arguments: [true, false]) func boitierQuiRefuseLEcoute(direct: Bool) async {
+        let (l, f) = monter(.conduite, mode: .ecoute) { $0.refuse = "ATCSM1" }
+        l.premierPlan(true)
+        l.directOuvert = direct
+        l.suivre(!direct)
+        #expect(await jusqua { l.silence == .boitier && l.etat == .connecte })
+        let n = f.recues.count
+        // Cinq minutes.
+        try? await Task.sleep(for: .seconds(3))
+        let apres = f.recues.dropFirst(n)
+        #expect(apres.count { $0 == "ATZ" } <= 2 && apres.count < 40, "\(apres.count) commandes, \(apres.count { $0 == "ATZ" }) redémarrages")
+        #expect(questions(f) == 0)
+        l.lire(.traction)
+        #expect(l.silence == nil)
     }
 
     // MARK: Oublier et changer
@@ -446,7 +578,10 @@ import Testing
         f.changer(.prete)
         #expect(await jusqua(8) { !l.occupe && l.copie == nil && rendus == prets && !l.reprend }, "Graine \(graine) : \(l.etat), reprend \(l.reprend), copie \(l.copie != nil), rendus \(rendus)/\(prets), \(trace.suffix(20).joined(separator: " "))")
         guard l.nom != nil else { #expect(l.etat == .aucun); return }
+        // La voiture vient peut-être de s'arrêter : quitter l'écoute seule n'est permis qu'une fois sa vitesse oubliée.
+        #expect(await jusqua(8) { l.permis(.traction) })
         l.lire(.traction)
+        #expect(l.lecture == .traction)
         let n = depot.compter(.charge)
         l.relever()
         #expect(await jusqua(8) { depot.compter(.charge) > n && !l.occupe }, "Graine \(graine) : plus aucun relevé, \(l.etat)")

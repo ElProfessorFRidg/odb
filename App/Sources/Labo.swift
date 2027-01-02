@@ -14,32 +14,49 @@ final class MoteurJS: @unchecked Sendable {
     typealias Issue = (notes: [ResultatLabo.Note], erreur: String?)
 
     private static let notesMax = 6_000_000
-    /// Tout ce qui suit ne se touche que sur cette file. Un script qui boucle ne fige pas l'écran.
+    /// Le script et son contexte ne vivent que sur cette file. S'il boucle, l'écran ne se fige pas.
     private let file = DispatchQueue(label: "labo")
     private var contexte: JSContext?
+    private var poids = 0
+    private var debut = Date()
+    /// Ce qui suit se touche aussi d'ailleurs : « Arrêter » n'attend pas un script qui ne rend jamais la main.
+    private let verrou = NSLock()
     private var fin: CheckedContinuation<Issue, Never>?
     private var taches: [Task<Void, Never>] = []
     private var notes: [ResultatLabo.Note] = []
-    private var poids = 0
-    private var debut = Date()
+    private var vivant: Bool { verrou.withLock { fin != nil } }
 
     func executer(_ code: String, _ hote: HoteLabo, _ ecran: Ecran) async -> Issue {
         await withCheckedContinuation { k in
             file.async {
-                (self.fin, self.notes, self.poids, self.debut) = (k, [], 0, Date())
+                self.verrou.withLock { (self.fin, self.notes) = (k, []) }
+                (self.poids, self.debut) = (0, Date())
                 self.demarrer(code, hote, ecran)
             }
         }
     }
 
-    func arreter() { file.async { self.finir("Arrêté") } }
+    func arreter() { finir("Arrêté") }
 
     private func finir(_ erreur: String?) {
-        guard let k = fin else { return }
-        fin = nil
-        for t in taches { t.cancel() }
-        (taches, contexte) = ([], nil)
-        k.resume(returning: (notes, erreur))
+        let (k, t, n) = verrou.withLock {
+            defer { (fin, taches) = (nil, []) }
+            return (fin, taches, notes)
+        }
+        guard let k else { return }
+        t.forEach { $0.cancel() }
+        k.resume(returning: (n, erreur))
+        file.async { self.contexte = nil }
+    }
+
+    private typealias Veille = @convention(c) (JSContextRef?, UnsafeMutableRawPointer?) -> Bool
+    private typealias Limite = @convention(c) (JSContextGroupRef?, Double, Veille?, UnsafeMutableRawPointer?) -> Void
+    /// JavaScriptCore sait interrompre un script, mais ses en-têtes publics ne le disent pas. Si la fonction disparaît, « Arrêter » rend quand même le boîtier : seul le script tourne encore.
+    private static let limite = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "JSContextGroupSetExecutionTimeLimit").map { unsafeBitCast($0, to: Limite.self) }
+
+    /// Une fois par seconde, un script qui n'a pas rendu la main est arrêté s'il n'est plus attendu.
+    private func surveiller(_ c: JSContext) {
+        Self.limite?(JSContextGetGroup(c.jsGlobalContextRef), 1, { _, p in p.map { !Unmanaged<MoteurJS>.fromOpaque($0).takeUnretainedValue().vivant } ?? true }, Unmanaged.passUnretained(self).toOpaque())
     }
 
     /// Une promesse JavaScript, tenue par du Swift. `faire` rend du JSON.
@@ -49,7 +66,7 @@ final class MoteurJS: @unchecked Sendable {
                 let r: Result<Data?, Error>
                 do { r = .success(try await faire()) } catch { r = .failure(error) }
                 self.file.async {
-                    guard self.fin != nil, let c = oui?.context, c === self.contexte else { return }
+                    guard self.vivant, let c = oui?.context, c === self.contexte else { return }
                     switch r {
                     case .success(let d):
                         let v: Any = d.map { c.objectForKeyedSubscript("JSON").invokeMethod("parse", withArguments: [String(decoding: $0, as: UTF8.self)]) as Any } ?? NSNull()
@@ -59,7 +76,7 @@ final class MoteurJS: @unchecked Sendable {
                     }
                 }
             }
-            self.taches.append(t)
+            self.verrou.withLock { self.taches.append(t) }
         }
     }
 
@@ -74,6 +91,7 @@ final class MoteurJS: @unchecked Sendable {
     private func demarrer(_ code: String, _ hote: HoteLabo, _ ecran: Ecran) {
         guard let c = JSContext() else { return finir("Moteur indisponible") }
         contexte = c
+        surveiller(c)
         func json(_ v: some Encodable) -> Data? { try? JSONEncoder().encode(v) }
         func poser(_ nom: String, _ f: Any) { c.setObject(f, forKeyedSubscript: nom as NSString) }
         c.exceptionHandler = { [weak self] _, e in self?.finir(Self.ligne(e)) }
@@ -92,7 +110,8 @@ final class MoteurJS: @unchecked Sendable {
             let t = JSContext.current().objectForKeyedSubscript("JSON").invokeMethod("stringify", withArguments: [v])?.toString() ?? "null"
             poids += t.utf8.count
             guard poids <= Self.notesMax else { return finir("Résultat trop gros") }
-            notes.append(.init(t: (Date().timeIntervalSince(debut) * 100).rounded() / 100, cle: cle, valeur: (try? JSONDecoder().decode(JSONLibre.self, from: Data(t.utf8))) ?? .rien))
+            let n = ResultatLabo.Note(t: (Date().timeIntervalSince(debut) * 100).rounded() / 100, cle: cle, valeur: (try? JSONDecoder().decode(JSONLibre.self, from: Data(t.utf8))) ?? .rien)
+            verrou.withLock { notes.append(n) }
         }
         poser("lire", lire); poser("ecouter", ecouter); poser("ecouterGroupe", groupe); poser("toutEcouter", tout); poser("reecouter", encore)
         poser("demander", demander); poser("attendre", attendre); poser("afficher", afficher); poser("avancer", avancer); poser("temps", temps); poser("noter", noter)
@@ -102,7 +121,7 @@ final class MoteurJS: @unchecked Sendable {
 
         // Le code commence sur la première ligne : un numéro de ligne dans une erreur est le bon.
         let p = c.evaluateScript("(async () => {" + code + "\n})()")
-        guard fin != nil else { return }
+        guard vivant else { return }
         let bien: @convention(block) (JSValue) -> Void = { [unowned self] _ in finir(nil) }
         let mal: @convention(block) (JSValue) -> Void = { [unowned self] e in finir(Self.ligne(e)) }
         _ = p?.invokeMethod("then", withArguments: [bien, mal].map { unsafeBitCast($0, to: AnyObject.self) })
@@ -182,7 +201,8 @@ final class Labo {
         tache = Task {
             await telecharger()
             guard !annule else { withAnimation(.snappy) { etat = .repos }; return }
-            let s = script ?? .integre, mode = liaison.lecture
+            let s = script ?? .integre
+            var mode = liaison.lecture
             withAnimation(.snappy) { (script, etat) = (s, .marche) }
             UIApplication.shared.isIdleTimerDisabled = true
             defer { UIApplication.shared.isIdleTimerDisabled = false }
@@ -192,6 +212,7 @@ final class Labo {
             var issue: MoteurJS.Issue?
             let lien = await liaison.preter { b in
                 guard !self.annule else { return }
+                mode = self.liaison.lecture
                 issue = await m.executer(s.code, HoteLabo(b, mode), .init(
                     afficher: { [weak self] t in withAnimation(.snappy) { self?.ligne = t } },
                     avancer: { [weak self] p in self?.part = min(max(p, 0), 1) },

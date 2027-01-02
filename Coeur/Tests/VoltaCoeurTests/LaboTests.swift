@@ -76,8 +76,20 @@ struct LaboTests {
 
     @Test func onNeCapteToutQuALArret() async throws {
         let h = try await hote(Simulateur(.conduite), .ecoute)
-        _ = try await h.ecouterGroupe("3A0", "7F0", 20)
+        await #expect(throws: RefusLabo.roule) { _ = try await h.ecouterGroupe("3A0", "7F0", 20) }
         await #expect(throws: RefusLabo.roule) { _ = try await h.toutEcouter(1) }
+    }
+
+    /// En roulant, la vitesse est la seule question qui part. Et si la voiture démarre en cours de script, les questions s'arrêtent.
+    @Test func leLaboNeQuestionnePasEnRoulant() async throws {
+        let s = Simulateur(.conduite), h = try await hote(s, .freins)
+        for c in h.codes.prefix(5) { await #expect(throws: RefusLabo.roule) { _ = try await h.lire(c.id) } }
+        #expect(await Set(s.recues.filter { $0.hasPrefix("22") }) == ["22D402"])
+
+        let garee = Simulateur(.silencieuse), g = try await hote(garee, .freins)
+        var lus = 0
+        for c in g.codes { if lus == 50 { await garee.partir() }; do { _ = try await g.lire(c.id); lus += 1 } catch RefusLabo.roule { break } }
+        #expect(lus >= 50 && lus <= 50 + Questionneur.pas, "\(lus) questions")
     }
 
     @Test func lireEtEcouterSEnchainent() async throws {

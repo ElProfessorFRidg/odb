@@ -45,7 +45,7 @@ struct ReglagesVue: View {
                             if liaison.choixLecture == nil, !liaison.demo {
                                 Button { boitiers = true } label: { Ligne("ear.fill", "Mode de lecture", "À choisir") }
                             } else {
-                                Ligne(icone: "ear.fill", nom: "Mode de lecture") {
+                                Ligne(icone: "ear.fill", nom: "Mode de lecture", dessous: true) {
                                     Picker("Mode de lecture", selection: Binding(get: { liaison.lecture }, set: { liaison.lire($0) })) { ForEach(ModeLecture.allCases.filter { liaison.permis($0) || $0 == liaison.lecture }, id: \.self) { Text($0.nom).tag($0) } }.labelsHidden()
                                         .fixedSize(horizontal: !taille.isAccessibilitySize, vertical: false)
                                 }

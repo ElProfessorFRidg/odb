@@ -284,6 +284,25 @@ struct TrajetsTests {
 
     // MARK: Raccourcis
 
+    /// iPhone plein en pleine route : l'app le dit, et rien ne se perd une fois la place revenue.
+    @Test func disquePlein() throws {
+        let t = Telephone()
+        t.boitier = true
+        t.rouler(50, 120)
+        let pages = try #require(try t.base.lignes("PRAGMA page_count").first?.first?.nombre)
+        _ = try t.base.lignes("PRAGMA max_page_count = \(Int(pages))")
+        t.rouler(70, 300)
+        #expect(t.e.erreur != nil)
+        _ = try t.base.lignes("PRAGMA max_page_count = 1000000")
+        t.rouler(50, 60)
+        #expect(t.e.erreur == nil)
+        t.arreter(5)
+        t.seGarer()
+        let r = try #require(t.trajets.first), p = t.points(r)
+        #expect(t.trajets.count == 1 && zip(p, p.dropFirst()).allSatisfy { $1.date.timeIntervalSince($0.date) < 3 }, "Des points manquent")
+        #expect(abs(r.bilan.distance - t.vraie) < t.vraie * 0.03 && r.bilan.energie?.complete == true)
+    }
+
     @Test func raccourcis() throws {
         let t = Telephone(garee: false)
         t.sansActivite = true

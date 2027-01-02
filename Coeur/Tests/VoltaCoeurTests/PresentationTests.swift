@@ -12,6 +12,10 @@ struct PresentationTests {
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 
+    @Test(arguments: [("93,1 %", "93,1", "%"), ("18,2 kWh/100 km", "18,2", "kWh/100 km"), ("1,4\u{00A0}m/s²", "1,4", "m/s²"), ("– km/h", "–", "km/h"), ("14\u{00A0}min", "14", "min"),
+                      ("+120 −80 m", "+120 −80", "m"), ("12 345 km", "12 345", "km"), ("1\u{00A0}h\u{00A0}05", "1\u{00A0}h\u{00A0}05", ""), ("À surveiller", "À surveiller", ""), ("–", "–", "")])
+    func nombreEtUnite(_ t: String, _ n: String, _ u: String) { #expect(Textes.couper(t) == (n, u)) }
+
     @Test func contrastes() {
         typealias P = Palette
         var paires = [(P.texte, P.fond), (P.texte, P.surface), (P.texteDoux, P.fond), (P.texteDoux, P.surface),
