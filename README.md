@@ -14,7 +14,7 @@ App iPhone pour une Peugeot e-208 électrique. Elle lit les deux batteries par B
 ## Installer
 
 - **AltStore ou KSign** : ajoute la source `https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/source-beta.json`
-- **Fichier** : télécharge [Volta208.ipa](https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/Volta208.ipa), toujours la dernière version, et signe-la. L'IPA publiée n'est jamais signée. Les anciennes sont dans les [releases](https://github.com/ElProfessorFRidg/odb/releases).
+- **Fichier** : télécharge [Volta208.ipa](https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/Volta208.ipa), toujours la dernière version, et signe-la. L'IPA publiée n'est jamais signée. Si la signature refuse le widget, prends [Volta208-sans-widget.ipa](https://raw.githubusercontent.com/ElProfessorFRidg/odb/altstore-source/Volta208-sans-widget.ipa) : même app, même historique. Les anciennes sont dans les [releases](https://github.com/ElProfessorFRidg/odb/releases).
 
 Le [guide](docs/GUIDE.md) tient sur une page : installation, premier relevé, dépannage.
 
@@ -25,6 +25,8 @@ Le carnet est éteint tant que tu ne l'actives pas. Ensuite un trajet commence e
 - Un trajet douteux (bus, train, début incertain) est marqué « Dans la e-208 ? ». Un passage sans GPS reste vide sur la carte, et sa distance n'est pas comptée.
 - Le nom des communes vient d'une liste incluse dans l'app. Seul le fond de carte est demandé à Apple Plans.
 - Avec le boîtier : kWh utilisés, part récupérée, kWh/100 km. Les freinages forts viennent du GPS.
+- Pendant le trajet, une activité en direct montre trois valeurs au choix sur l'écran verrouillé, et un widget donne la charge. iOS 26 peut les afficher dans CarPlay.
+- Deux actions Raccourcis, « Démarrer un trajet » et « Terminer le trajet ».
 - L'export CSV ou GPX masque le départ et l'arrivée, sauf si tu décides l'inverse.
 
 ## Limites du Vgate iCar Pro

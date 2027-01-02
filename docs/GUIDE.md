@@ -47,6 +47,16 @@ Ensuite, rien à faire. Après un redémarrage, déverrouille l'iPhone une fois.
 
 La page d'un trajet se parcourt au doigt : le point suit la route sur la carte. Chaque freinage fort y est marqué. Le % récupéré, c'est la part de l'énergie utilisée que la voiture a remise dans la batterie.
 
+## 5. CarPlay et Raccourcis
+
+Pour aider l'app à voir le départ : Raccourcis, **Automatisation**, **+**, **CarPlay**, **Se connecte**, **Exécuter immédiatement**, puis l'action **Démarrer un trajet**. Le trajet s'arrête seul.
+
+Cette action fait aussi apparaître l'activité en direct. Quand l'app démarre le trajet sans elle, iPhone verrouillé, iOS interdit d'en ouvrir une : le trajet s'enregistre quand même.
+
+Les trois valeurs affichées se choisissent dans Réglages, Trajets. Pour le widget dans CarPlay, il faut iOS 26 : sur l'iPhone, Réglages, Général, CarPlay, ta voiture, Widgets.
+
+Si l'app ne s'installe pas ou se ferme à l'ouverture, signe plutôt `Volta208-sans-widget.ipa` : l'historique reste.
+
 ## Avant de rouler avec le boîtier branché
 
 Sur des e-208 et des voitures jumelles, des propriétaires ont vu un boîtier OBD allumer des voyants ou redémarrer les écrans, parfois en roulant. Les cas connus touchent surtout les voitures de 2024 et après. Volta 208 n'interroge jamais les freins ni la direction, mais rien ne prouve que cela suffit sur la tienne.
