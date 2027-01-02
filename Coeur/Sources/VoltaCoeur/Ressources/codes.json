@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "source": "EscoEvObdScanner par Esa Pelttari (CC BY 4.0), vérifié par son auteur sur un Opel Mokka-e de 2023 ; OBDb Peugeot-e-208 (CC BY-SA 4.0) ; PSA-RE par prototux (Apache 2.0), noms et états traduits. Pas encore vérifié sur la e-208.",
+  "source": "EscoEvObdScanner par Esa Pelttari (CC BY 4.0), vérifié par son auteur sur un Opel Mokka-e de 2023 ; PSA-RE par prototux (Apache 2.0), noms et états traduits. Pas encore vérifié sur la e-208.",
   "codes": [
     { "calculateur": "BMS", "identifiant": "D410", "nom": "Charge", "unite": "%", "debut": 4, "octets": 2, "diviseur": 512, "min": 0, "max": 100.5, "preuve": "confirme" },
     { "calculateur": "BMS", "identifiant": "D42E", "nom": "Énergie entrée et sortie depuis toujours", "preuve": "confirme" },
