@@ -129,7 +129,7 @@
     { "calculateur": "Moteur", "identifiant": "DC04", "nom": "Onduleur", "unite": "°C", "debut": 4, "octets": 2, "signe": true, "diviseur": 64, "min": -40, "max": 170, "preuve": "rapporte" },
     { "calculateur": "Moteur", "identifiant": "DC69", "nom": "Réduction de couple", "unite": "Nm", "debut": 4, "octets": 2, "signe": true, "diviseur": 16, "preuve": "rapporte" },
     { "calculateur": "Moteur", "identifiant": "DC6A", "nom": "Onduleur, estimation", "unite": "°C", "debut": 4, "octets": 2, "signe": true, "diviseur": 64, "preuve": "rapporte" },
-    { "calculateur": "Moteur", "identifiant": "DC71", "nom": "Moteur, seconde sonde", "unite": "°C", "debut": 4, "octets": 2, "signe": true, "diviseur": 64, "preuve": "rapporte", "source": "PSA-RE" },
+    { "calculateur": "Moteur", "identifiant": "DC71", "nom": "Rotor, température", "unite": "°C", "debut": 4, "octets": 2, "signe": true, "diviseur": 64, "preuve": "rapporte", "source": "PSA-RE" },
     { "calculateur": "Moteur", "identifiant": "DCB6", "nom": "Couple, calculateur moteur", "unite": "Nm", "debut": 4, "octets": 2, "signe": true, "diviseur": 32, "preuve": "rapporte", "source": "PSA-RE" },
     { "calculateur": "Chargeur", "identifiant": "D4B9", "nom": "Prête (1), chargeur", "debut": 4, "octets": 1, "preuve": "confirme", "etats": {"0": "Inactif", "1": "Actif"} },
     { "calculateur": "Chargeur", "identifiant": "D80C", "nom": "12 V au chargeur, seconde mesure", "unite": "V", "debut": 4, "octets": 2, "diviseur": 100, "preuve": "confirme" },

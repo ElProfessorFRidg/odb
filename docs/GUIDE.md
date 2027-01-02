@@ -67,6 +67,15 @@ Sur des e-208 et des voitures jumelles, des propriétaires ont vu un boîtier OB
 
 Les trajets marchent sans boîtier, avec le GPS seul.
 
+## Relevé complet, pour comprendre les codes
+
+Voiture arrêtée, contact mis : Réglages, **Relevé complet**.
+
+1. Touche **Prête** et attends la fin du tour, environ 30 secondes.
+2. Change une seule chose (frein, feux, chauffage…), puis touche la case du même nom.
+3. Ouvre un relevé pour voir ce qui a bougé depuis « Prête ».
+4. Exporte le fichier pour le faire analyser. Ne le publie pas : il décrit ta voiture.
+
 ## Si ça coince
 
 | L'app affiche | À faire |

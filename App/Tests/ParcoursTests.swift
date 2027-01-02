@@ -306,6 +306,43 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(accueil12V(app, "12,6 volts").waitForExistence(timeout: attente))
     }
 
+    /// Le tableau de bord vit, et le relevé complet montre ce qui change quand on freine.
+    @MainActor func test7TableauDeBord() throws {
+        let app = lancer("-demo", "bonne", "-ecran", "direct", "-apparence", "sombre")
+        let compteur = app.descendants(matching: .any)["compteur"].firstMatch
+        XCTAssertTrue(compteur.waitForExistence(timeout: attente))
+        XCTAssertTrue(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "value CONTAINS 'kilowatts' AND value CONTAINS 'Marche avant'"), evaluatedWith: compteur)], timeout: attente) == .completed,
+                      "Le compteur reste vide : \(String(describing: compteur.value))")
+        let avant = compteur.value as? String
+        photo("direct-1-compteur")
+        XCTAssertTrue(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "value != %@", avant ?? ""), evaluatedWith: compteur)], timeout: attente) == .completed, "Le compteur ne bouge pas")
+        let couple = app.buttons["Couple"]
+        while !couple.isHittable { app.swipeUp(velocity: .slow) }
+        couple.tap()
+        XCTAssertTrue(couple.isSelected)
+        XCTAssertEqual(app.descendants(matching: .any)["courbeDirect"].firstMatch.label, "Couple, dernière minute")
+        XCTAssertFalse(couple.value as? String == "–")
+        photo("direct-2-tuiles")
+        app.swipeUp()
+        sleep(1)
+        photo("direct-3-temperatures")
+        app.terminate()
+
+        let garee = lancer("-demo", "bonne", "-ecran", "releves", "-apparence", "sombre")
+        for (i, m) in ["prete", "frein"].enumerated() {
+            let b = garee.buttons["moment \(m)"]
+            XCTAssertTrue(b.waitForExistence(timeout: attente))
+            b.tap()
+            if i == 0 { sleep(3); photo("releve-1-en-cours") }
+            XCTAssertTrue(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "value == 'Déjà fait'"), evaluatedWith: b)], timeout: 90) == .completed, "Le relevé \(m) ne finit pas")
+        }
+        photo("releve-2-liste")
+        garee.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Frein appuyé'")).firstMatch.tap()
+        XCTAssertTrue(garee.staticTexts.matching(NSPredicate(format: "label CONTAINS 'D403'")).firstMatch.waitForExistence(timeout: attente))
+        sleep(1)
+        photo("releve-3-comparaison")
+    }
+
     /// Une visite filmée, pour juger les animations. Lancée seulement par `outils/captures.sh apercu`.
     @MainActor func test0Visite() throws {
         let app = lancer("-demo", "bonne", "-apparence", "sombre")
@@ -355,7 +392,7 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test3Accessibilite() throws {
         continueAfterFailure = true
         for theme in ["sombre", "clair"] {
-            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage", "trajets", "trajet", "exportTrajets", "reglagesTrajets"] {
+            for ecran in ["accueil", "detail12V", "detailPack", "historique", "saisie", "reglages", "seuils", "etalonnage", "trajets", "trajet", "exportTrajets", "reglagesTrajets", "releves"] {
                 let app = lancer("-demo", "faible", "-ecran", ecran, "-apparence", theme)
                 XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: attente), "\(ecran) reste vide")
                 sleep(1)

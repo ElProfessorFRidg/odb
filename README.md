@@ -29,6 +29,12 @@ Le carnet est éteint tant que tu ne l'actives pas. Ensuite un trajet commence e
 - Deux actions Raccourcis, « Démarrer un trajet » et « Terminer le trajet ».
 - L'export CSV ou GPX masque le départ et l'arrivée, sauf si tu décides l'inverse.
 
+## En direct
+
+Le tableau de bord montre ce que la voiture dit, à l'instant où elle le dit : vitesse, puissance de la batterie et du moteur, couple, régime, pédales, rapport, consommation instantanée, 12 V et températures. Touche une valeur pour la suivre sur la courbe. Sans boîtier, seule la vitesse du GPS reste.
+
+Le **relevé complet** (Réglages) copie d'un coup les 271 codes documentés, voiture arrêtée, puis montre ce qui change d'un moment à l'autre. Le fichier exporté ne contient ni position, ni numéro de série. `outils/releves.py` l'analyse.
+
 ## Limites du Vgate iCar Pro
 
 Le boîtier s'endort après 30 minutes et son réveil automatique n'est pas garanti sur une voiture électrique. Avec lui, l'app fait des relevés quand tu es près de la voiture, pas une surveillance permanente. Un rappel chaque semaine t'évite d'oublier.
@@ -37,7 +43,7 @@ Le boîtier s'endort après 30 minutes et son réveil automatique n'est pas gara
 
 Avec un boîtier OBD branché, des propriétaires d'e-208 et de voitures jumelles ont vu des voyants s'allumer ou des écrans redémarrer, surtout sur les modèles de 2024 et après. Lis [ce qu'il faut faire avant de rouler](docs/GUIDE.md#avant-de-rouler-avec-le-boîtier-branché).
 
-L'app ne fait que lire. Une liste blanche refuse toute commande non prévue, et un test essaie les 256 services et les 65 536 identifiants pour le prouver. Rien ne quitte l'iPhone, sauf un export que tu lances. La position ne sert qu'aux trajets et n'entre jamais dans le journal Bluetooth.
+L'app ne fait que lire. Une liste blanche refuse toute commande non prévue, et un test essaie les 256 services et les 65 536 identifiants pour le prouver. Elle ne contient que des codes publiés pour la plateforme de la e-208, et seulement pour la batterie, la commande, le moteur et le chargeur : les freins, la direction et les caméras ne sont jamais interrogés. Rien ne quitte l'iPhone, sauf un export que tu lances. La position ne sert qu'aux trajets et n'entre jamais dans le journal Bluetooth.
 
 ## Pour développer
 
@@ -45,6 +51,9 @@ L'app ne fait que lire. Une liste blanche refuse toute commande non prévue, et 
 
 ## Crédits
 
-Formules de lecture : EscoEvObdScanner, par Esa Pelttari, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Formules de lecture, traduites et réunies dans `Coeur/Sources/VoltaCoeur/Ressources` :
+
+- [EscoEvObdScanner](https://github.com/EsaHub/EscoEvObdScanner), par Esa Pelttari, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [PSA-RE](https://github.com/prototux/PSA-RE), par prototux, [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
 Noms des communes : [GeoNames](https://www.geonames.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `outils/communes.py` refait la liste.

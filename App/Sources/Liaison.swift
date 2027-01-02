@@ -180,7 +180,7 @@ final class Liaison {
     /// À l'arrêt seulement : plusieurs centaines de questions d'affilée n'ont rien à faire sur une voiture qui roule.
     func copier(_ m: ReleveComplet.Moment) {
         guard copie == nil, nom != nil, !enSuivi, tableau.vitesse()?.valeur ?? 0 < 1 else { return }
-        withAnimation(.snappy) { (copie, copieVide) = ((m, 0), false) }
+        withAnimation(.snappy) { (copie, copieVide) = ((moment: m, part: 0), false) }
         // Une session ouverte le fera à son prochain tour.
         if session == nil { relever() } else { demande = true }
     }
@@ -197,6 +197,7 @@ final class Liaison {
 
     private func photographier(_ b: some Boitier, _ m: ReleveComplet.Moment) async throws {
         defer { withAnimation(.snappy) { copie = nil } }
+        if let s = b as? Simulateur { await s.changer(.init(m)) }
         let r = try await Lecteur().releverTout(b, m, progression: { await self.avancerCopie($0) })
         copieVide = r.lues == 0
         guard r.lues > 0 else { return }

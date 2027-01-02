@@ -138,7 +138,10 @@ private struct ComparaisonVue: View {
         .onAppear { if reference == nil, valeurs.isEmpty { reference = (autres.first { $0.moment == .prete } ?? autres.first)?.id } }
         .task(id: reference) {
             guard let r = liaison.releve(fiche.id) else { return }
-            valeurs = r.lectures.compactMap { l in l.code.map { ($0, l.octets.map($1.texte) ?? "–") } }
+            valeurs = r.lectures.compactMap { l in
+                guard let c = l.code else { return nil }
+                return (c, l.octets.map(c.texte) ?? "–")
+            }
             changements = reference.flatMap(liaison.releve).map(r.changements) ?? []
         }
     }

@@ -70,8 +70,13 @@ private enum Serie: Hashable {
 /// Le tableau de bord : tout ce que la voiture dit, à l'instant où elle le dit.
 struct DirectVue: View {
     @Environment(Liaison.self) private var liaison
+    @Environment(Appli.self) private var appli
     @Environment(\.dismiss) private var fermer
     @State private var choix = Serie.puissance
+    @AppStorage("directPrevenu") private var prevenu = false
+
+    private static let mesures: [Direct] = [.puissanceMoteur, .couple, .regime, .courant, .tension, .charge, .tension12V, .courant12V]
+    private static let tuiles: [Serie] = [.puissance] + mesures.map { .mesure($0) }
 
     var body: some View {
         NavigationStack {
@@ -84,7 +89,7 @@ struct DirectVue: View {
                         Pedales(accelerateur: t.lue(.accelerateur, age: 5), freine: t.lue(.frein, age: 5).map { $0 > 0 })
                         CarteCourbe(choix: choix, tableau: t)
                         Grille {
-                            ForEach([.puissance] + [Direct.puissanceMoteur, .couple, .regime, .courant, .tension, .charge, .tension12V, .courant12V].map(Serie.mesure), id: \.self) { q in
+                            ForEach(Self.tuiles, id: \.self) { q in
                                 TuileVive(quoi: q, tableau: t, choisie: q == choix) { choix = q }
                             }
                             if let v = t.lue(.prise), v > 50 { TuileVive(quoi: .mesure(.prise), tableau: t, choisie: choix == .mesure(.prise)) { choix = .mesure(.prise) } }
@@ -103,7 +108,13 @@ struct DirectVue: View {
                 }
             }
         }
-        .onAppear { liaison.directOuvert = true; UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            if prevenu || appli.demo { liaison.directOuvert = true }
+        }
+        .alert("Premier essai : garée", isPresented: Binding(get: { !prevenu && !appli.demo && liaison.nom != nil }, set: { _ in })) {
+            Button("Compris") { prevenu = true; liaison.directOuvert = true }
+        } message: { Text("Un boîtier branché peut allumer des voyants sur certaines e-208. Si ça arrive, retire-le.") }
         .onDisappear { liaison.directOuvert = false; UIApplication.shared.isIdleTimerDisabled = false }
     }
 }
@@ -120,7 +131,7 @@ private struct Graduations: Shape {
         let (c, rayon) = Arc.centre(r)
         return Path { p in
             for i in 0..<nombre where Double(i) / Double(nombre - 1) <= part + 0.0001 {
-                let angle = (150 + 240 * Double(i) / Double(nombre - 1)) * .pi / 180, long: CGFloat = i % 10 == 0 ? 21 : 13
+                let angle = CGFloat((150 + 240 * Double(i) / Double(nombre - 1)) * Double.pi / 180), long: CGFloat = i % 10 == 0 ? 21 : 13
                 p.move(to: CGPoint(x: c.x + cos(angle) * rayon, y: c.y + sin(angle) * rayon))
                 p.addLine(to: CGPoint(x: c.x + cos(angle) * (rayon - long), y: c.y + sin(angle) * (rayon - long)))
             }
@@ -176,12 +187,20 @@ private struct Compteur: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Compteur")
-        .accessibilityValue([v.map { "\(Textes.nombre($0.valeur, max: 0)) kilomètres-heure" }, p.map { "\(Textes.nombre(abs($0), max: 0)) kilowatts \($0 < 0 ? "récupérés" : "consommés")" }, rapport?.nom].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(Self.dire(v?.valeur, p, rapport))
         .accessibilityIdentifier("compteur")
         .onAppear {
             guard !calme else { return }
             withAnimation(.easeOut(duration: 0.6)) { balayage = 1 } completion: { withAnimation(.easeInOut(duration: 0.6)) { balayage = 0 } }
         }
+    }
+
+    private static func dire(_ v: Double?, _ p: Double?, _ r: Rapport?) -> String {
+        var l: [String] = []
+        if let v { l.append("\(Textes.nombre(v, max: 0)) kilomètres-heure") }
+        if let p { l.append("\(Textes.nombre(abs(p), max: 0)) kilowatts \(p < 0 ? "récupérés" : "consommés")") }
+        if let r { l.append(r.nom) }
+        return l.joined(separator: ", ")
     }
 
     /// Le fond plus clair montre ce que la batterie accepte à cette température : elle récupère moins quand elle est froide ou pleine.
@@ -396,7 +415,7 @@ private struct TuileVive: View {
 private struct Temperatures: View {
     let tableau: TableauDeBord
     private static let lignes: [Direct] = [.exterieur, .moteur, .stator, .rotor, .onduleur, .eauMoteur, .eauTraction, .eauChauffage, .convertisseur, .batterie12V]
-    private static let noms: [Direct: String] = [.eauMoteur: "Eau du moteur"]
+    private static let noms: [Direct: String] = [.exterieur: "Extérieur", .moteur: "Moteur", .stator: "Stator", .rotor: "Rotor", .onduleur: "Onduleur", .eauMoteur: "Eau, moteur", .eauTraction: "Eau, traction", .eauChauffage: "Eau, chauffage", .convertisseur: "Convertisseur", .batterie12V: "Batterie 12 V"]
 
     var body: some View {
         VStack(spacing: F.s) {

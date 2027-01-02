@@ -22,6 +22,10 @@ public actor Simulateur: Boitier {
         public init(frein: Bool = false, feux: Bool = false, chauffage: Bool = false, cable: Bool = false, rapport: Int = 0) {
             (self.frein, self.feux, self.chauffage, self.cable, self.rapport) = (frein, feux, chauffage, cable, rapport)
         }
+        /// La démo montre des différences vraisemblables entre deux relevés complets.
+        public init(_ m: ReleveComplet.Moment) {
+            self.init(frein: m == .frein || m == .marcheArriere, feux: m == .feux, chauffage: m == .chauffage || m == .degivrage, cable: m == .enCharge, rapport: m == .marcheArriere ? 1 : 0)
+        }
     }
     public func changer(_ m: Moment) { moment = m }
 

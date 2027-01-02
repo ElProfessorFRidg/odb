@@ -10,3 +10,4 @@ DerivedData/
 __pycache__/
 App/Info.plist
 App/Widget/Info.plist
+Volta relevés*.json
