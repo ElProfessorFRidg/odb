@@ -7,4 +7,4 @@ T=$(mktemp -d)
 curl -fsSL --retry 3 -o "$T/x.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$V/xcodegen.zip"
 echo "$SOMME  $T/x.zip" | shasum -a 256 -c -
 unzip -q "$T/x.zip" -d "$T"
-"$T/xcodegen/bin/xcodegen" generate --quiet
+VOLTA_VERSION=$(cut -d- -f1 VERSION) "$T/xcodegen/bin/xcodegen" generate --quiet

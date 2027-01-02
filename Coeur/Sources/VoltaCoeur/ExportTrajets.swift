@@ -46,7 +46,7 @@ public enum ExportTrajets {
             let remarques = [t.verdict == .aConfirmer ? "à confirmer" : nil, t.debutManque ? "début manqué" : nil, t.finManquee ? "fin manquée" : nil,
                              b.distanceSansGPS > 0 ? "\(n(b.distanceSansGPS / 1000)) km sans GPS, non comptés" : nil].compactMap { $0 }
             return [date(t.debut, "dd/MM/yyyy"), date(t.debut, "HH:mm"), date(t.fin, "HH:mm"), CSV.champ(masquer ? "" : nom(t.depart) ?? ""), CSV.champ(masquer ? "" : nom(t.arrivee) ?? ""),
-                    t.usage.rawValue, n(b.distance / 1000), n(t.dureeAffichee / 60, 0), n(t.vitesseMoyenne.map { $0 * 3.6 }, 0), n(b.vitesseMax * 3.6, 0), n(b.tempsArret / 60, 0),
+                    t.usage.rawValue, n(b.distance / 1000), n(max(1, t.dureeAffichee / 60), 0), n(t.vitesseMoyenne.map { $0 * 3.6 }, 0), n(b.vitesseMax * 3.6, 0), n(b.tempsArret / 60, 0),
                     n(b.montee, 0), n(b.descente, 0), n(e?.utilisee, 2), n(e?.recuperee, 2), n(e?.part.map { $0 * 100 }, 0), n(b.consommation), n(b.energie?.chargeDepart, 0), n(b.energie?.chargeArrivee, 0), b.freinages.map(String.init) ?? "",
                     CSV.champ(remarques.joined(separator: ", "))]
         })

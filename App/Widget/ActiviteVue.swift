@@ -26,7 +26,7 @@ struct ValeurVue: View {
     private var texte: String {
         switch valeur {
         case .vitesse: "\(etat.vitesse.map { Textes.nombre($0, max: 0) } ?? "–") km/h"
-        case .duree: Textes.duree(etat.duree ?? 0)
+        case .duree: Textes.dureeTrajet(etat.duree ?? 0)
         case .distance: Textes.distance(etat.distance)
         case .puissance: "\(etat.puissance.map { Textes.nombre($0, max: 0) } ?? "–") kW"
         case .charge: "\(etat.charge.map { Textes.nombre($0, max: 0) } ?? "–") %"

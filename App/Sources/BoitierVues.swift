@@ -92,13 +92,17 @@ extension ModeLecture {
 /// Ce qui bloque, et le seul geste qui débloque. La même consigne sur tous les écrans, rien quand tout va bien.
 struct Consigne: View {
     @Environment(Liaison.self) private var liaison
+    @Environment(Suivi.self) private var suivi
     @Environment(\.openURL) private var ouvrir
     /// Ouvre la page du boîtier.
     var boitier: () -> Void = {}
 
     var body: some View {
-        if liaison.reprend { reprise.transition(.opacity) } else if let b = liaison.blocage { geste(b).transition(.opacity) }
+        if liaison.reprend { reprise.transition(.opacity) } else if let b = liaison.blocage, !attendra(b) { geste(b).transition(.opacity) }
     }
+
+    /// En roulant, le GPS suffit : rien à relier ni à choisir.
+    private func attendra(_ b: Liaison.Blocage) -> Bool { [.aucunBoitier, .modeLecture].contains(b) && suivi.enCours != nil && !suivi.attendLeDepart }
 
     /// Un nouvel essai garde la même place, et montre où il en est.
     private var reprise: some View {

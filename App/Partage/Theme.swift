@@ -41,6 +41,8 @@ extension View {
             Text("0").font(f).hidden()
             self
         }
+        // La hauteur ne se négocie pas : seule la largeur fait rétrécir le texte.
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

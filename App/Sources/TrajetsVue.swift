@@ -47,27 +47,29 @@ struct LigneTrajet: View {
         return a == nil && b == nil ? nil : "\(a ?? "…") → \(b ?? "…")"
     }
 
+    @ViewBuilder private var faits: some View {
+        Text(Textes.dureeTrajet(trajet.dureeAffichee))
+        if let c = trajet.bilan.consommation { Text("\(Textes.consommation(c)) kWh/100 km") }
+        if trajet.debutManque || trajet.finManquee { Text(trajet.debutManque ? "début manqué" : "fin manquée").foregroundStyle(Color(Affichage12V.surveiller.encre)) }
+    }
+
     var body: some View {
         let d = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: F.xxs)) : AnyLayout(HStackLayout(spacing: F.s))
         d {
             Vignette(trace: trajet.trace).frame(width: seul ? 45 : F.xl, height: seul ? 45 : F.xl)
             VStack(alignment: .leading, spacing: 2) {
                 Text(titre ?? trajet.horaires).font(.body.weight(.semibold)).foregroundStyle(Color(Palette.texte)).lineLimit(2).minimumScaleFactor(0.8)
-                if titre != nil { Text(trajet.horaires).lineLimit(1).minimumScaleFactor(0.8) }
+                if titre != nil { Text(trajet.horaires).lineLimit(2) }
                 if !seul {
-                    HStack(spacing: F.xs) {
-                        Text(Textes.duree(trajet.dureeAffichee))
-                        if let c = trajet.bilan.consommation { Text("\(Textes.consommation(c)) kWh/100 km") }
-                        if trajet.debutManque || trajet.finManquee { Text(trajet.debutManque ? "début manqué" : "fin manquée").foregroundStyle(Color(Affichage12V.surveiller.encre)) }
-                    }
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    // Ce qui ne tient pas sur une ligne passe dessous, rien n'est coupé.
+                    ViewThatFits(in: .horizontal) { HStack(spacing: F.xs) { faits }; VStack(alignment: .leading, spacing: 2) { faits } }
                 }
             }
             .font(.footnote).foregroundStyle(Color(Palette.texteDoux))
             if !taille.isAccessibilitySize { Spacer(minLength: 0) }
             VStack(alignment: taille.isAccessibilitySize ? .leading : .trailing, spacing: F.xxs) {
                 Valeur(texte: Textes.distance(trajet.bilan.distance), police: .large(.headline), unite: .large(.caption)).foregroundStyle(Color(Palette.texte))
-                if seul { Text(Textes.duree(trajet.dureeAffichee)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) } else if trajet.usage == .pro { Text("Pro").font(.caption.weight(.bold)).foregroundStyle(Color(Palette.marque)) }
+                if seul { Text(Textes.dureeTrajet(trajet.dureeAffichee)).font(.footnote).foregroundStyle(Color(Palette.texteDoux)) } else if trajet.usage == .pro { Text("Pro").font(.caption.weight(.bold)).foregroundStyle(Color(Palette.marque)) }
             }
             .layoutPriority(1)
             if seul, !taille.isAccessibilitySize { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Color(Palette.texteDoux)).accessibilityHidden(true) }
@@ -120,7 +122,7 @@ struct CarteEnRoute: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Valeur(texte: Textes.distance(trajet.bilan.distance), police: .large(.headline), unite: .large(.caption))
                     TimelineView(.everyMinute) { t in
-                        Text(Textes.duree(trajet.dureeAffichee(a: t.date))).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
+                        Text(Textes.duree(max(60, trajet.dureeAffichee(a: t.date)))).font(.footnote).foregroundStyle(Color(Palette.texteDoux))
                     }
                 }
                 .layoutPriority(1)

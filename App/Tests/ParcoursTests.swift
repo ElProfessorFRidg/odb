@@ -523,7 +523,7 @@ final class ParcoursTests: XCTestCase {
         await demander(refus.join(' ') + ' ' + acces + ' ' + r[0].valeur);
         inconnu();
         """
-        let essai = lancer("-demo", "bonne", "-ecran", "labo", "-script", script.replacing("\n", with: " "))
+        let essai = lancer("-demo", "bonne", "-ecran", "labo", "-script", Data(script.utf8).base64EncodedString())
         XCTAssertTrue(essai.buttons["Lancer"].waitForExistence(timeout: attente))
         essai.buttons["Lancer"].tap()
         let lu = essai.staticTexts["laboTitre"]
@@ -535,7 +535,7 @@ final class ParcoursTests: XCTestCase {
         essai.terminate()
 
         // Un script qui ne rend jamais la main s'arrête quand même, et le suivant démarre.
-        let boucle = lancer("-demo", "bonne", "-ecran", "labo", "-script", "afficher('Sans fin'); await attendre(0.2); while (true) {}")
+        let boucle = lancer("-demo", "bonne", "-ecran", "labo", "-script", Data("afficher('Sans fin'); await attendre(0.2); while (true) {}".utf8).base64EncodedString())
         for _ in 0..<2 {
             XCTAssertTrue(boucle.buttons["Lancer"].waitForExistence(timeout: attente))
             boucle.buttons["Lancer"].tap()

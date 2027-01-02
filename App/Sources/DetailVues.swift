@@ -32,7 +32,7 @@ struct Detail12VVue: View {
                             Text("Plomb").tag(Carnet.TypeBatterie.plomb)
                             Text("EFB").tag(Carnet.TypeBatterie.efb)
                             Text("AGM").tag(Carnet.TypeBatterie.agm)
-                        }.labelsHidden()
+                        }.labelsHidden().padding(.horizontal, -F.s)
                     }
                     Trait()
                     Button { remplacement = true } label: {

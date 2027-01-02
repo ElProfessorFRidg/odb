@@ -116,10 +116,12 @@ public struct Trajet: Codable, Identifiable, Hashable, Sendable {
     public var enCours: Bool { fin == nil }
     public var duree: TimeInterval { (fin ?? debut).timeIntervalSince(debut) }
     /// Celle que l'on retrouve en soustrayant les deux heures affichées, et qui s'additionne dans les totaux.
+    /// Sous 5 minutes, à la seconde : une minute de trop ou de moins contredirait la vitesse moyenne.
     public var dureeAffichee: TimeInterval { dureeAffichee(a: fin ?? debut) }
     public func dureeAffichee(a date: Date) -> TimeInterval {
         func minute(_ d: Date) -> Double { (d.timeIntervalSince1970 / 60).rounded(.down) }
-        return max(1, minute(date) - minute(debut)) * 60
+        let t = date.timeIntervalSince(debut)
+        return t < 300 ? max(0, t.rounded()) : (minute(date) - minute(debut)) * 60
     }
     /// Arrêts compris, hors passages sans GPS : leur distance n'est pas connue. En mètres par seconde.
     public var vitesseMoyenne: Double? {

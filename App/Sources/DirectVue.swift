@@ -77,17 +77,9 @@ private enum Serie: Hashable {
 /// Le tableau de bord : tout ce que la voiture dit, à l'instant où elle le dit.
 struct DirectVue: View {
     @Environment(Liaison.self) private var liaison
-    @Environment(Suivi.self) private var suivi
     @Environment(\.dismiss) private var fermer
     @State private var choix = Serie.puissance
     @State private var boitier = false
-
-    /// En roulant, le GPS suffit : rien à relier ni à choisir.
-    private var consigne: Bool {
-        if liaison.reprend { return true }
-        guard let b = liaison.blocage else { return false }
-        return ![.aucunBoitier, .modeLecture].contains(b) || suivi.enCours == nil || suivi.attendLeDepart
-    }
 
     private static let mesures: [Direct] = [.puissanceMoteur, .couple, .regime, .pressionFrein, .acceleration, .courant, .tension, .charge, .tension12V, .courant12V]
     private static let tuiles: [Serie] = [.puissance] + mesures.map { .mesure($0) }
@@ -100,7 +92,7 @@ struct DirectVue: View {
                 let choix = tuiles.contains(choix) || choix == .mesure(.prise) ? choix : .mesure(.couple)
                 ScrollView {
                     VStack(spacing: F.s) {
-                        if consigne { Consigne { boitier = true } }
+                        Consigne { boitier = true }
                         Compteur(tableau: t, etat: liaison.etat).carte(F.s)
                         if let s = liaison.silence { Raison(texte: s == .voiture ? "Cette voiture ne diffuse rien ici" : "Ce boîtier refuse l’écoute seule", icone: "ear.trianglebadge.exclamationmark") }
                         if liaison.lecture.donne.contains(.accelerateur) { Pedales(accelerateur: t.lue(.accelerateur, age: 5), freine: t.lue(.frein, age: 5).map { $0 > 0 }) }

@@ -103,6 +103,13 @@ public enum Textes {
         return m < 60 ? "\(m)\u{00A0}min" : "\(m / 60)\u{00A0}h\u{00A0}" + String(format: "%02d", m % 60)
     }
 
+    /// « 45 s », « 1 min 19 s », puis « 6 min » et « 1 h 05 ».
+    public static func dureeTrajet(_ t: TimeInterval) -> String {
+        let s = Int(t.rounded())
+        guard s < 300 else { return duree(t) }
+        return [s < 60 ? nil : "\(s / 60)\u{00A0}min", s >= 60 && s % 60 == 0 ? nil : "\(s % 60)\u{00A0}s"].compactMap { $0 }.joined(separator: "\u{00A0}")
+    }
+
     /// `v` en mètres par seconde.
     public static func vitesse(_ v: Double) -> String { nombre(v * 3.6, max: 0) + "\u{00A0}km/h" }
 
@@ -122,9 +129,9 @@ public enum Textes {
     public static func alerte(_ a: Alerte) -> (titre: String, corps: String) {
         let v = a.valeur.map(volts) ?? ""
         switch a.type {
-        case .surveiller: return ("12 V à surveiller", "12 V à \(v) au repos. Refais un relevé demain matin.")
-        case .faible: return ("12 V faible", "12 V à \(v) au repos. Fais-la tester.")
-        case .urgent: return ("12 V très basse", "12 V à \(v) au repos. Recharge-la ou fais-la tester aujourd’hui.")
+        case .surveiller: return ("12 V à surveiller", "Batterie 12 V à \(v) au repos. Refais un relevé demain matin.")
+        case .faible: return ("12 V faible", "Batterie 12 V à \(v) au repos. Fais-la tester.")
+        case .urgent: return ("12 V très basse", "Batterie 12 V à \(v) au repos. Recharge-la ou fais-la tester aujourd’hui.")
         case .aucuneMesure: return ("Aucune mesure récente", "Fais un relevé de la 12 V, voiture à l’arrêt.")
         case .chargeBasse: return ("Charge basse", "Grosse batterie à \(a.valeur.map { valeur($0, .charge) } ?? ""). Pense à la brancher.")
         }

@@ -9,7 +9,9 @@ import Testing
     var etalonnage: Etalonnage?
     var decalage: Double { etalonnage?.decalage ?? 0 }
     var tension: Mesure? { mesures.last { $0.grandeur == .tension12V } }
-    func ajouter(_ m: [Mesure], fini: Bool) { mesures += m.map { etalonnage?.appliquer($0) ?? $0 } }
+    /// Un relevé s'est terminé : c'est là que l'app demande l'accord pour les notifications.
+    var fini = false
+    func ajouter(_ m: [Mesure], fini f: Bool) { mesures += m.map { etalonnage?.appliquer($0) ?? $0 }; fini = fini || f }
     func compter(_ g: Grandeur) -> Int { mesures.count { $0.grandeur == g } }
 }
 
@@ -35,6 +37,16 @@ import Testing
     private func questions(_ f: FauxLien) -> Int { f.recues.count { $0.hasPrefix("22") } }
 
     // MARK: Premier branchement
+
+    /// Premier branchement, voiture garée et endormie : le relevé se termine quand même, même s'il n'a que la 12 V.
+    @Test(arguments: ModeLecture.allCases) func premierReleveVoitureEndormie(mode: ModeLecture) async {
+        let (l, _) = monter(.batterieFaible, mode: nil)
+        l.premierPlan(true)
+        #expect(await jusqua { l.etat == .connecte && depot.tension != nil })
+        #expect(!depot.fini)
+        l.lire(mode)
+        #expect(await jusqua { depot.fini })
+    }
 
     /// Avant le choix du mode, seule la tension du boîtier est lue. La voiture n'est pas interrogée.
     @Test func rienNEstDemandeAvantLeChoix() async throws {

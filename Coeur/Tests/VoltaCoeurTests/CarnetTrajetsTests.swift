@@ -64,7 +64,10 @@ struct CarnetTrajetsTests {
         var t = Total(debut: T0)
         [a, b].forEach { t.ajouter($0) }
         #expect(t.duree == a.dureeAffichee + b.dureeAffichee)
-        #expect(Trajet(debut: T0, fin: T0 + 20).dureeAffichee == 60)
+        // Court, il se dit à la seconde : 1,4 km en « 1 min » contredirait 64 km/h de moyenne.
+        #expect(Trajet(debut: T0 + 50, fin: T0 + 129).dureeAffichee == 79)
+        #expect([0, 45, 79, 120, 299, 300, 3900].map(Textes.dureeTrajet) == ["0 s", "45 s", "1 min 19 s", "2 min", "4 min 59 s", "5 min", "1 h 05"].map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") })
+        #expect(Textes.couper(Textes.dureeTrajet(79)) == ("1\u{00A0}min\u{00A0}19", "s"))
     }
 
     // MARK: Totaux

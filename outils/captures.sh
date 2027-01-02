@@ -124,11 +124,10 @@ case "$PARTIE" in captures) captures; exit 0;; apercu) apercu; exit 0;; esac
 ECHEC=0
 if [ "$PARTIE" = boitier ]; then for N in test7TableauDeBord test8Labo test9Boitier test10Bluetooth; do teste $N || ECHEC=1; done; exit $ECHEC; fi
 if [ "$PARTIE" = acces ]; then
-  teste test3Accessibilite || ECHEC=1
-  teste test5Refus || ECHEC=1
-  # Réinstallée, l'app redemande l'accord pour les notifications.
-  xcrun simctl uninstall "$T" $ID
+  # D'abord sur un iPhone neuf : iOS garde la réponse aux notifications, même après une désinstallation.
   teste test11NotificationsRefusees || ECHEC=1
+  teste test5Refus || ECHEC=1
+  teste test3Accessibilite || ECHEC=1
   exit $ECHEC
 fi
 [ "$PARTIE" = trajets ] && { S=$S/apercu; mkdir -p "$S"; }

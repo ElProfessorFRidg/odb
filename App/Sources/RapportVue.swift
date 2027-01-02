@@ -136,6 +136,8 @@ private struct RapportVue: View {
                 }
             }
             .chartYScale(domain: ((v.min() ?? 0) - 0.2)...((v.max() ?? 1) + 0.2))
+            // Le dernier mois garde la place de son nom.
+            .chartXScale(range: .plotDimension(endPadding: 26))
             .frame(height: 178)
         }
     }

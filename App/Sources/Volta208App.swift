@@ -129,7 +129,7 @@ struct OptionsLancement {
     var trajet: EtatTrajet?
     /// Un arrêt plus court, pour qu'un trajet simulé finisse vite.
     var arret: TimeInterval?
-    /// Un script à essayer dans le labo, à la place du sien.
+    /// Un script à essayer dans le labo, à la place du sien. En base64 : Xcode mange les guillemets et les retours à la ligne.
     var script: String?
 
     init(_ arguments: [String] = ProcessInfo.processInfo.arguments) {
@@ -147,7 +147,7 @@ struct OptionsLancement {
         base = valeur("base") ?? base
         trajet = valeur("trajet").flatMap(EtatTrajet.init)
         arret = valeur("arret").flatMap(TimeInterval.init)
-        script = valeur("script")
+        script = valeur("script").flatMap { Data(base64Encoded: $0) }.map { String(decoding: $0, as: UTF8.self) }
     }
 }
 

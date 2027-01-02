@@ -96,6 +96,7 @@ struct CourbeVitesse: View {
     @State private var segments: [[PointGPS]] = []
 
     private var haut: Double { max(60, (complet.points.compactMap(\.vitesse).max() ?? 0) * 3.6 * 1.06) }
+    private var bornes: ClosedRange<Date> { (complet.points.first?.date ?? .now)...(complet.points.last?.date ?? .now) }
     private var trous: [(de: Date, a: Date)] {
         zip(complet.points, complet.points.dropFirst()).filter(\.1.coupure).map { (de: $0.0.date, a: $0.1.date) }
     }
@@ -136,9 +137,16 @@ struct CourbeVitesse: View {
             }
         }
         .chartYScale(domain: 0...haut)
-        .chartXScale(domain: (complet.points.first?.date ?? .now)...(complet.points.last?.date ?? .now))
+        .chartXScale(domain: bornes)
         .chartXSelection(value: $choix)
-        .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: .dateTime.hour().minute()).foregroundStyle(Color(Palette.texteDoux)) } }
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 4)) { v in
+                // Trop près du bord, l'heure serait coupée.
+                if let d = v.as(Date.self), d < bornes.upperBound.addingTimeInterval(-bornes.upperBound.timeIntervalSince(bornes.lowerBound) * 0.11) {
+                    AxisValueLabel(format: .dateTime.hour().minute()).foregroundStyle(Color(Palette.texteDoux))
+                }
+            }
+        }
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
                 AxisGridLine().foregroundStyle(Color(Palette.trait))
@@ -326,7 +334,7 @@ struct DetailTrajetVue: View {
     private func chiffres(_ t: Trajet) -> some View {
         Grille {
             Tuile(nom: "Distance", valeur: Textes.distance(t.bilan.distance), icone: "road.lanes")
-            Tuile(nom: "Durée", valeur: Textes.duree(t.dureeAffichee), icone: "clock.fill")
+            Tuile(nom: "Durée", valeur: Textes.dureeTrajet(t.dureeAffichee), icone: "clock.fill")
             Tuile(nom: "Maximum", valeur: Textes.vitesse(t.bilan.vitesseMax), icone: "gauge.with.dots.needle.67percent")
             Tuile(nom: "À l’arrêt", valeur: Textes.duree(t.bilan.tempsArret), icone: "pause.circle.fill")
             Tuile(nom: "Freinages forts", valeur: t.bilan.freinages.map { "\($0)" } ?? "–", icone: "exclamationmark.brakesignal")

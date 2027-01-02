@@ -410,7 +410,7 @@ struct Reglage: View {
                 Pictogramme(nom: icone, couleur: couleur)
                 Text(nom).fontWeight(.medium)
                 Spacer(minLength: F.xxs)
-                Text(valeur).font(.large(.callout)).contentTransition(.numericText())
+                Valeur(texte: valeur, police: .large(.callout), unite: .large(.caption2)).contentTransition(.numericText()).layoutPriority(1)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
