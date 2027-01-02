@@ -86,11 +86,14 @@ filmer() { # nom de la vidéo, puis commande
   local nom=$1; shift
   xcrun simctl io "$T" recordVideo --codec h264 --force "$S/$nom.mp4" > /dev/null 2>&1 & local film=$!
   sleep 2; "$@" || true; kill -INT $film; wait $film || true
+  # De plusieurs dizaines de Mo à moins d'un.
+  avconvert --source "$S/$nom.mp4" --output "$S/$nom-leger.mp4" --preset Preset960x540 --replace > /dev/null && mv "$S/$nom-leger.mp4" "$S/$nom.mp4"
 }
 
 lancement() { xcrun simctl launch --terminate-running-process "$T" $ID -AppleLanguages "(fr-FR)" -AppleLocale fr_FR -demo bonne -apparence sombre > /dev/null; sleep 5; }
 
 apercu() {
+  S=$S/apercu; mkdir -p "$S"
   xcrun simctl install "$T" "$APP"
   ATTENTE=13 capture accueil-sombre -demo bonne -apparence sombre
   for E in detail12V detailPack historique saisie reglages seuils direct boitiers diagnostic etalonnage; do capture "$E-sombre" -demo bonne -ecran $E -apparence sombre; done

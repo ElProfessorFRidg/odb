@@ -13,8 +13,10 @@ else
 fi
 cp App/Ressources/Assets.xcassets/AppIcon.appiconset/icone.png "$D/icone.png"
 if compgen -G "${CAPTURES:-/inexistant}/*.png" > /dev/null; then
-  rm -rf "$D/captures"; mkdir "$D/captures"; cp "$CAPTURES"/*.png "$D/captures/"
+  rm -rf "$D/captures" "$D/apercu"; mkdir "$D/captures"; cp "$CAPTURES"/*.png "$D/captures/"
 fi
+# Un aperçu ne remplace pas les captures complètes, que la source et le README affichent.
+if [ -d "${CAPTURES:-/inexistant}/apercu" ]; then rm -rf "$D/apercu"; cp -R "$CAPTURES/apercu" "$D/apercu"; fi
 gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
 for F in $(python3 outils/source_altstore.py ecrire releases.json "$D"); do
   python3 outils/source_altstore.py controler "$D/$F"

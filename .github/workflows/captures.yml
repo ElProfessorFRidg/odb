@@ -1,7 +1,7 @@
 name: Captures
 
 # À la demande : depuis l'onglet Actions, ou avec [captures] dans le message du commit.
-# [apercu] ne prend que quelques écrans et deux vidéos, gardés avec le run.
+# [apercu] ne prend que quelques écrans et deux vidéos, rangés à part sur la branche altstore-source.
 on:
   push:
     branches: ["**", "!altstore-source"]
@@ -39,7 +39,7 @@ jobs:
   publier:
     needs: captures
     # Les captures servent aussi à comprendre un test d'interface qui échoue.
-    if: ${{ !cancelled() && needs.captures.result != 'skipped' && !contains(github.event.head_commit.message, '[apercu]') }}
+    if: ${{ !cancelled() && needs.captures.result != 'skipped' }}
     permissions:
       contents: write
     uses: ./.github/workflows/source.yml
